@@ -1,0 +1,32 @@
+---
+title: Tensorbase documentation
+description: Run functions, endpoints, edge workers, sandboxes and desktops for agents, billed per second.
+template: splash
+hero:
+  tagline: Serverless functions, edge workers, sandboxes and desktops for agents. Pay per second, nothing for idle.
+  actions:
+    - text: Quickstart
+      link: /start/quickstart/
+      icon: right-arrow
+    - text: Open the console
+      link: https://console.tensorbase.ai
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Functions and endpoints" icon="rocket">
+    Decorate a Python function, run `tb deploy`, call it with `.remote()` or over HTTPS.
+    [Functions](/compute/functions/)
+  </Card>
+  <Card title="Edge workers" icon="seti:javascript">
+    Fetch handlers in V8 isolates, routed to your own domain. [Edge workers](/compute/edge-workers/)
+  </Card>
+  <Card title="Sandboxes" icon="seti:shell">
+    Firecracker microVMs for code your agents write. [Sandboxes](/machines/sandboxes/)
+  </Card>
+  <Card title="Desktops" icon="laptop">
+    A Linux desktop per agent, with a computer-use API and a live view. [Desktops](/machines/desktops/)
+  </Card>
+</CardGrid>

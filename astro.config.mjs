@@ -7,7 +7,7 @@ export default defineConfig({
     starlight({
       title: 'Tensorbase',
       description: 'Documentation for Tensorbase: serverless functions, edge workers, sandboxes and desktops for agents.',
-      logo: { src: './src/assets/logo.svg' },
+      logo: { light: './src/assets/logo-light.svg', dark: './src/assets/logo-dark.svg' },
       favicon: '/favicon.svg',
       customCss: ['./src/styles/theme.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Tensorbaseai' }],

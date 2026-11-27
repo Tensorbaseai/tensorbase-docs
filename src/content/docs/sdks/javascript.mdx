@@ -1,0 +1,86 @@
+---
+title: JavaScript SDK
+description: The @tensorbase/sdk package for Node.js. Call functions and task queues, follow logs, and drive volumes, sandboxes and desktops.
+---
+
+```sh
+npm install @tensorbase/sdk       # Node.js 20+
+```
+
+```ts
+import { Tensorbase } from "@tensorbase/sdk";
+
+const tb = new Tensorbase();      // TB_API_KEY, TB_WORKSPACE and TB_API_URL from the environment
+// or: new Tensorbase({ apiKey: "tbk_…", workspace: "acme", apiUrl: "https://gateway.tensorbase.ai" })
+```
+
+## Functions and tasks
+
+```ts
+const square = tb.fn("hello", "square");          // app and name, or a dep_… ID
+await square.remote(5);                            // 25
+await square.map([1, 2, 3]);                       // [1, 4, 9]
+
+const task = await tb.fn("hello", "total").spawn(10);
+await task.result();
+
+for await (const line of tb.logs("dep_abc123")) console.log(line.stream, line.line);
+```
+
+## Volumes
+
+```ts
+const vol = await tb.volumes.create("reports");    // or tb.volume("reports")
+await vol.writeFile("2026/11/summary.md", "# Summary");
+await vol.listdir("2026", { recursive: true });
+const md = await vol.readText("2026/11/summary.md");
+await vol.remove("2026/10", { recursive: true });
+```
+
+| Method | What |
+| --- | --- |
+| `tb.volumes.create(name)`, `tb.volumes.list()`, `tb.volume(name)` | Create, list, refer to |
+| `vol.info()`, `vol.delete()` | Size, files, version; delete |
+| `vol.listdir(path, { recursive })` | Browse |
+| `vol.readFile(path)` (`Uint8Array`), `vol.readText(path)`, `vol.writeFile(path, data, { mode })` | Files |
+| `vol.mkdir(path)`, `vol.remove(path, { recursive })` | Directories and deletes |
+| `vol.at(mountPath, readOnly)` | A mount entry for a sandbox or desktop |
+
+## Sandboxes
+
+```ts
+const sbx = await tb.sandboxes.create({
+  image: "tensorbase/sandbox:python3.12",
+  resources: { cpu: 2, memory: 4096 },
+  egress: { mode: "allowlist", allow: ["pypi.org", "files.pythonhosted.org"] },
+  volumes: [tb.volume("work").at("/work")],
+});
+const r = await sbx.exec("pip install requests && python -V");
+await sbx.writeFile("/work/main.py", "print('hi')");
+const url = await sbx.expose(8000);
+await sbx.pause();
+await sbx.delete();
+```
+
+Methods: `exec`, `readFile`, `writeFile`, `listdir`, `expose`, `snapshot`, `pause`, `resume`,
+`refresh`, `delete`. Look sandboxes up with `tb.sandboxes.get(id)` and `tb.sandboxes.list()`.
+
+## Desktops
+
+```ts
+const desk = await tb.desktops.create({ name: "research", screen: { width: 1440, height: 900 } });
+const res = await desk.act([{ type: "browser_open", url: "https://example.com" }], { screenshot: true });
+const png = res.screenshot;                        // Uint8Array
+const view = await desk.liveUrl();                 // one-time, view-only
+const cdp = await desk.cdpUrl();                   // for Playwright's connectOverCDP
+await desk.sleep();
+```
+
+Methods: `act`, `screenshot`, `exec`, `liveUrl`, `cdpUrl`, `sleep`, `wake`, `refresh`, `delete`.
+
+## Errors
+
+Failed calls throw `TensorbaseError` (with `status` and `code`), or `RemoteError` for an
+exception raised inside your function.
+
+Source: [github.com/Tensorbaseai/tensorbase-js](https://github.com/Tensorbaseai/tensorbase-js).

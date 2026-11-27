@@ -1,9 +1,10 @@
 ---
 title: Edge workers
-description: fetch handlers in V8 isolates, compatible with the Workers module syntax.
+description: JavaScript fetch handlers in V8 isolates, in the Workers module format, on your own domain.
 ---
 
-An edge worker is a JavaScript ES module with a `fetch` handler, and optionally `scheduled`:
+An edge worker is a JavaScript ES module with a `fetch` handler and, optionally, a `scheduled`
+handler:
 
 ```js title="worker.js"
 export default {
@@ -20,11 +21,30 @@ export default {
 ```sh
 tb secrets set API_TOKEN s3cr3t
 tb deploy worker.js --env GREETING=hi --secret API_TOKEN --cron "*/5 * * * *"
-tb deploy worker.js --route api.example.com/*      # serve it on your own domain
-tb logs edge/worker -f
+tb logs myproject/worker -f           # app = the file's directory name
 ```
 
-Workers run in V8 isolates (workerd). Environment variables and secrets arrive on `env`.
-Outbound `fetch()` reaches public addresses only. Billing is per million requests.
+Workers run in V8 isolates (workerd), so they start in milliseconds. Environment variables and
+secrets arrive on `env`. Outbound `fetch()` reaches public addresses only.
 
-`tb serve worker.js` redeploys on every save.
+## Deploy options
+
+| Flag | Meaning |
+| --- | --- |
+| `--name NAME` | Deployment name (default: the file name) |
+| `--app APP` | App to deploy into (default: the name of the file's directory) |
+| `--route host/*` | Serve on your own domain as well; repeatable |
+| `--env KEY=VALUE` | Environment variable on `env`; repeatable |
+| `--secret NAME` | Workspace secret on `env`; repeatable |
+| `--cron EXPR` | Run `scheduled` on a cron expression (UTC) |
+| `--private` | Require an API key (edge workers are public by default) |
+
+Each worker gets `https://<name>-<workspace>.tensorbase.run`. `tb serve worker.js` redeploys on
+every save.
+
+## Compatibility
+
+Workers run with a compatibility date and flags, like Cloudflare Workers. `nodejs_compat` is on by
+default. Set them in the API with `compatibility_date` and `compatibility_flags` on the deployment.
+
+Billing is per million requests.

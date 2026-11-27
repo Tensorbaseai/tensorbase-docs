@@ -1,27 +1,46 @@
 ---
-title: Task queues and schedules
-description: Background jobs with retries, and cron jobs.
+title: Task queues
+description: Background work with retries and results. Containers scale with the queue depth.
 ---
 
-A **task queue** runs work in the background. Containers scale with the queue depth.
+A **task queue** runs work in the background. You enqueue a task and get its ID straight away;
+containers start as the queue grows and stop when it is empty.
 
 ```python
 @app.task_queue(cpu=2, memory="4Gi", max_containers=20, retries=2)
 def browse(url: str) -> dict:
     return run_browser_agent(url)
+```
 
+```python
 task = browse.spawn("https://news.ycombinator.com")
-task.status            # pending, running, succeeded, failed, …
-task.result(timeout=300)
+task.id                      # tsk_…
+task.status                  # pending, running, retrying, succeeded, failed, cancelled, timed_out
+task.result(timeout=300)     # waits; raises tb.RemoteError if the task failed
 task.cancel()
 ```
 
-`tb run APP/NAME ARGS…` enqueues a task and waits for it; `tb logs tsk_…` shows its logs.
+From the shell, `tb run APP/NAME ARGS…` enqueues a task and waits for it, and `tb logs tsk_…`
+shows its logs.
 
-A **schedule** runs a function on a cron expression, in UTC:
+Any function can be spawned, not only task queues: `.spawn()` on a `@app.function` queues the call
+in the same way. A task queue is for work that only ever runs in the background, and it scales on
+queue depth rather than on calls in flight.
 
-```python
-@app.schedule("0 6 * * *")
-def nightly_report():
-    ...
+## Retries and timeouts
+
+- `retries=N` retries a failed task up to N times.
+- `timeout` (seconds, default 300, up to 86400) applies to each attempt. A task that runs out of
+  time ends as `timed_out`.
+- Results are kept with the task: read them later with `GET /v1/tasks/{task}`.
+
+## Over HTTP
+
+```sh
+# Enqueue
+curl -X POST https://gateway.tensorbase.ai/v1/deployments/$DEP/tasks \
+  -H "Authorization: Bearer $TB_API_KEY" -d '{"args": ["https://example.com"]}'
+
+# Wait up to 60 seconds for it to finish
+curl "https://gateway.tensorbase.ai/v1/tasks/tsk_…?wait_seconds=60" -H "Authorization: Bearer $TB_API_KEY"
 ```

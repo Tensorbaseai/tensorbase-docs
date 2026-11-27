@@ -1,0 +1,79 @@
+---
+title: Python SDK
+description: The tensorbase-sdk package. Define apps, call deployed functions, and drive sandboxes, desktops and volumes.
+---
+
+```sh
+pip install tensorbase-sdk        # Python 3.9+, no dependencies
+```
+
+```python
+import tensorbase as tb
+```
+
+The SDK reads its settings from `TB_API_KEY`, `TB_WORKSPACE` and `TB_API_URL`, or from what
+`tb login` saved. Pass `client=tb.Client(api_url=…, token=…, workspace=…)` to any call to use
+other settings.
+
+## Apps and functions
+
+| Name | What |
+| --- | --- |
+| `tb.App(name, image=None, secrets=None)` | Groups deployments. Decorators: `function`, `endpoint`, `asgi`, `task_queue`, `schedule(cron)` |
+| `@app.function(**options)` | See [Functions](/compute/functions/#options) for the options |
+| `fn.remote(*args, **kwargs)` | Call the deployed function and wait |
+| `fn.map(inputs, max_workers=32, return_exceptions=False)` | Many calls in parallel, results in order |
+| `fn.spawn(*args, **kwargs)` / `fn.put(…)` | Queue a call; returns a `tb.Task` |
+| `fn.local(…)` or `fn(…)` | Run it here |
+| `fn.url` | The HTTPS URL of an endpoint or ASGI app |
+| `tb.Function.lookup(app, name)` | A deployed function without importing its code |
+| `tb.Task` | `.id`, `.status`, `.result(timeout)`, `.refresh(wait)`, `.cancel()` |
+| `tb.Image(base, python_packages, apt_packages, commands, env)` | See [Images](/compute/images/) |
+| `tb.Secret(name)` | A secret by name; plain strings work too |
+
+## Sandboxes
+
+| Name | What |
+| --- | --- |
+| `tb.Sandbox.create(image, *, cpu, memory, disk, egress, allow, env, secrets, volumes, idle_timeout, ttl, from_snapshot, labels, wait=60)` | Create and wait until it runs |
+| `tb.Sandbox.get(id)`, `tb.Sandbox.list()` | Look up |
+| `sbx.exec(command, timeout=60, cwd, env)` | Returns `ExecResult(exit_code, stdout, stderr, …)` |
+| `sbx.files.read/read_text/write/list(path)` | Files inside the sandbox |
+| `sbx.expose(port, public=False)` | An HTTPS URL for a port |
+| `sbx.snapshot(name)`, `sbx.pause()`, `sbx.resume()`, `sbx.delete()` | Lifecycle; also a context manager |
+
+## Desktops
+
+| Name | What |
+| --- | --- |
+| `tb.Desktop.create(name, *, look, cpu, memory, disk, width, height, egress, allow, env, secrets, volumes, idle_timeout, labels, wait=120)` | Create and wait until it runs |
+| `desk.act(actions, screenshot=False)` | [Computer use](/agents/computer-use/) |
+| `desk.screenshot(width=None)` | PNG bytes |
+| `desk.exec(command, …)` | Shell commands |
+| `desk.live_url(control=False)`, `desk.cdp_url()` | One-time stream URLs |
+| `desk.sleep()`, `desk.wake()`, `desk.delete()` | Lifecycle |
+
+## Volumes
+
+| Name | What |
+| --- | --- |
+| `tb.Volume(name, mount_path="", read_only=False)` | A volume; with a `mount_path` it can be mounted |
+| `tb.Volume.create(name, exist_ok=True)`, `tb.Volume.list()` | Create and list |
+| `vol.info()`, `vol.delete()` | Size, file count, version; delete with every file |
+| `vol.listdir(path="", recursive=False)`, `vol.exists(path)` | Browse |
+| `vol.read_file(path)`, `vol.read_text(path)`, `vol.write_file(path, data, mode=None)` | Small files in memory |
+| `vol.put_file(local, path)`, `vol.get_file(path, local)` | Large files, streamed |
+| `vol.put_directory(local_dir, path)`, `vol.get_directory(path, local_dir)` | Directory trees |
+| `vol.mkdir(path)`, `vol.remove(path, recursive=False)` | Directories and deletes |
+
+Mount volumes with `volumes=[tb.Volume("name", "/path")]`, or a mapping
+`volumes={"/path": "name"}`, on functions, sandboxes and desktops. See [Volumes](/storage/volumes/).
+
+## Errors
+
+| Name | Raised when |
+| --- | --- |
+| `tb.TensorbaseError` | The API returns an error: `.status`, `.code`, `.message` |
+| `tb.RemoteError` | Your function raised: `.type` and `.traceback`; `str(e)` is the type and message |
+
+Source: [github.com/Tensorbaseai/tensorbase-python](https://github.com/Tensorbaseai/tensorbase-python).

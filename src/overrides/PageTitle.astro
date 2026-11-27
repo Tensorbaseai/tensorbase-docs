@@ -1,0 +1,194 @@
+---
+const PAGE_TITLE_ID = '_top'; // Starlight's skip-link target
+import { locate } from '../lib/tabs';
+
+const route = Astro.locals.starlightRoute;
+const { group } = locate(route.sidebar as never);
+const { title, description } = route.entry.data;
+const path = Astro.url.pathname.replace(/\/$/, '') || '/index';
+const md = `${path}.md`;
+const site = (Astro.site?.toString() ?? 'https://docs.tensorbase.ai/').replace(/\/$/, '');
+const ask = encodeURIComponent(`Read ${site}${md} and help me use Tensorbase.`);
+---
+
+<div class="tb-page-head">
+  {group && <p class="tb-eyebrow">{group}</p>}
+  <div class="tb-title-row">
+    <h1 id={PAGE_TITLE_ID}>{title}</h1>
+    <div class="tb-copy" data-md={md}>
+      <button type="button" class="tb-copy-main" data-copy>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+        <span data-label>Copy page</span>
+      </button>
+      <button type="button" class="tb-copy-more" aria-label="More ways to use this page" aria-expanded="false" aria-haspopup="menu" data-toggle>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <div class="tb-copy-menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-copy><strong>Copy page</strong><span>Markdown for LLMs</span></button>
+        <a role="menuitem" href={md}><strong>View as Markdown</strong><span>This page as plain text</span></a>
+        <a role="menuitem" href={`https://claude.ai/new?q=${ask}`} target="_blank" rel="noopener"><strong>Open in Claude</strong><span>Ask questions about this page</span></a>
+        <a role="menuitem" href={`https://chatgpt.com/?hints=search&q=${ask}`} target="_blank" rel="noopener"><strong>Open in ChatGPT</strong><span>Ask questions about this page</span></a>
+        <a role="menuitem" href="/llms.txt"><strong>llms.txt</strong><span>Every page, for agents</span></a>
+      </div>
+    </div>
+  </div>
+  {description && <p class="tb-lead">{description}</p>}
+</div>
+
+<script>
+  for (const box of document.querySelectorAll<HTMLElement>('.tb-copy')) {
+    const menu = box.querySelector<HTMLElement>('.tb-copy-menu')!;
+    const toggle = box.querySelector<HTMLButtonElement>('[data-toggle]')!;
+    const label = box.querySelector<HTMLElement>('[data-label]')!;
+    const close = () => {
+      menu.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+    };
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      menu.hidden = !menu.hidden;
+      toggle.setAttribute('aria-expanded', String(!menu.hidden));
+    });
+    document.addEventListener('click', (e) => {
+      if (!box.contains(e.target as Node)) close();
+    });
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+    for (const b of box.querySelectorAll('[data-copy]')) {
+      b.addEventListener('click', async () => {
+        try {
+          const res = await fetch(box.dataset.md!);
+          await navigator.clipboard.writeText(await res.text());
+          label.textContent = 'Copied';
+        } catch {
+          label.textContent = 'Copy failed';
+        }
+        close();
+        setTimeout(() => (label.textContent = 'Copy page'), 1800);
+      });
+    }
+  }
+</script>
+
+<style>
+  .tb-page-head {
+    margin-top: 0.5rem;
+  }
+  .tb-eyebrow {
+    margin: 0 0 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--sl-color-accent-high);
+  }
+  :global([data-theme='light']) .tb-eyebrow {
+    color: var(--sl-color-accent);
+  }
+  .tb-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem);
+    line-height: 1.15;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--sl-color-white);
+  }
+  .tb-lead {
+    margin: 0.75rem 0 0;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--sl-color-gray-2);
+  }
+  .tb-copy {
+    position: relative;
+    display: none;
+    flex: none;
+    margin-top: 0.2rem;
+  }
+  @media (min-width: 40rem) {
+    .tb-copy {
+      display: flex;
+    }
+  }
+  .tb-copy button,
+  .tb-copy-main {
+    font: inherit;
+    cursor: pointer;
+  }
+  .tb-copy-main,
+  .tb-copy-more {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--tb-surface);
+    color: var(--sl-color-gray-2);
+    border: 1px solid var(--tb-line);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.35rem 0.7rem;
+  }
+  .tb-copy-main {
+    border-radius: 0.6rem 0 0 0.6rem;
+  }
+  .tb-copy-more {
+    border-radius: 0 0.6rem 0.6rem 0;
+    border-inline-start: 0;
+    padding-inline: 0.45rem;
+  }
+  .tb-copy-main:hover,
+  .tb-copy-more:hover {
+    color: var(--sl-color-white);
+    background: var(--tb-hover);
+  }
+  .tb-copy svg {
+    width: 0.95rem;
+    height: 0.95rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tb-copy-menu {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    right: 0;
+    z-index: 20;
+    width: 15rem;
+    padding: 0.35rem;
+    background: var(--tb-surface);
+    border: 1px solid var(--tb-line);
+    border-radius: 0.75rem;
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.25);
+  }
+  .tb-copy-menu[hidden] {
+    display: none;
+  }
+  .tb-copy-menu a,
+  .tb-copy-menu button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    gap: 0.1rem;
+    padding: 0.5rem 0.6rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    text-align: start;
+    text-decoration: none;
+    color: var(--sl-color-white);
+    font-size: 0.8125rem;
+  }
+  .tb-copy-menu a:hover,
+  .tb-copy-menu button:hover {
+    background: var(--tb-hover);
+  }
+  .tb-copy-menu span {
+    color: var(--sl-color-gray-3);
+    font-size: 0.75rem;
+  }
+</style>

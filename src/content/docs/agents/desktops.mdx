@@ -1,0 +1,91 @@
+---
+title: Desktops
+description: A Linux desktop per agent, with Chrome, a computer-use API, a live view, and sleep when idle.
+---
+
+import { Tabs, TabItem, Param } from '../../../components';
+
+A desktop is a Debian desktop with Google Chrome, a terminal, Node.js and a persistent home folder,
+running in its own Firecracker microVM. Agents drive it with the [computer-use API](/agents/computer-use/);
+people watch it live in the console and can take control.
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+import tensorbase as tb
+
+desk = tb.Desktop.create(name="research", look={"display_name": "Research agent", "color": "#7c5cff"})
+
+desk.act([
+    {"type": "browser_open", "url": "https://arxiv.org/list/cs.AI/recent"},
+    {"type": "click", "x": 412, "y": 338},
+    {"type": "key", "key": "ctrl+l"},
+])
+png = desk.screenshot()
+```
+</TabItem>
+<TabItem label="JavaScript">
+```ts
+const desk = await tb.desktops.create({ name: "research", look: { display_name: "Research agent", color: "#7c5cff" } });
+await desk.act([{ type: "browser_open", url: "https://arxiv.org/list/cs.AI/recent" }]);
+const png = await desk.screenshot();
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+tb desktop create research
+tb desktop                # list
+tb desktop rm dsk_abc123
+```
+</TabItem>
+</Tabs>
+
+The first desktop on a server takes about half a minute while its image is prepared; after that a
+new desktop is ready in seconds, and a sleeping one wakes in a fraction of a second.
+
+## Create options
+
+<Param name="name" type="str">Shown in the console.</Param>
+<Param name="look" type="dict">The desk's appearance: `display_name`, `color` (hex), `wallpaper` (`lines`, `dots` or `plain`) and `avatar_url`. Each agent can look different, so people tell them apart in a live view.</Param>
+<Param name="cpu, memory, disk" type="float, int, int" default="2, 4096, 10240">vCPUs, MiB of memory (at least 2048 for Chrome), and MiB for the home folder.</Param>
+<Param name="width, height" type="int" default="1280, 800">Screen size in pixels.</Param>
+<Param name="egress, allow" type="str, list">Network policy, as for [sandboxes](/agents/sandboxes/#networking).</Param>
+<Param name="env, secrets" type="dict, list[str]">Environment variables and workspace secrets.</Param>
+<Param name="volumes" type="list[tb.Volume]">Workspace [volumes](/storage/volumes/) to mount, outside the home folder.</Param>
+<Param name="idle_timeout" type="int" default="600">Sleep after this many seconds with no API calls and no viewers; `0` never sleeps.</Param>
+
+## More than pixels
+
+```python
+desk.exec("ls ~/Downloads").stdout       # shell commands, as the desktop user
+cdp = desk.cdp_url()                     # Chrome DevTools Protocol, for Playwright or Puppeteer
+viewer = desk.live_url()                 # noVNC WebSocket, view-only
+driver = desk.live_url(control=True)     # … with mouse and keyboard
+```
+
+`cdp_url()` and `live_url()` return one-time URLs that expire after 60 seconds. With Playwright:
+
+```python
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(desk.cdp_url())
+    page = browser.contexts[0].pages[0]
+    page.goto("https://example.com")
+```
+
+## Sleep and wake
+
+A desktop sleeps after `idle_timeout` seconds with no API calls and no viewers: its memory is saved
+and billing for compute stops. Any API call wakes it, with every window still open.
+`desk.sleep()` and `desk.wake()` do it by hand.
+
+The home folder (`/home/agent`) is the desktop's own persistent disk. It survives sleep and
+**Recover** (a fresh start of the desktop's system, from the console or
+`POST /v1/desktops/{id}:recover`), and is deleted with the desktop. To share files with other
+workloads, mount a [volume](/storage/volumes/).
+
+## Activity
+
+Every action, from the agent or a person, appears in the desktop's activity log in the console
+and at `GET /v1/desktops/{id}/activity`.

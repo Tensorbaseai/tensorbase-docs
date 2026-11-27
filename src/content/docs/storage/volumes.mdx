@@ -1,0 +1,164 @@
+---
+title: Volumes
+description: Durable files shared by functions, endpoints, sandboxes and desktops. Model weights, datasets, caches and agent output.
+---
+
+import { Tabs, TabItem, Steps, Param, Accordion } from '../../../components';
+
+A volume is a file system that outlives every workload. Mount it into functions, endpoints, task
+queues, sandboxes and desktops, and read and write its files from your machine through the CLI,
+the SDKs or the API.
+
+```python
+import tensorbase as tb
+
+app = tb.App("rag")
+models = tb.Volume("models", "/models")
+
+@app.function(volumes=[models], memory="8Gi")
+def embed(text: str) -> list[float]:
+    model = load("/models/bge-m3")        # read like any local directory
+    ...
+```
+
+## Create a volume and add files
+
+<Tabs syncKey="lang">
+<TabItem label="CLI">
+```sh
+tb volume create models
+tb volume put models ./bge-m3 bge-m3          # a directory, recursively
+tb volume put models config.json              # one file
+tb volume ls models -r
+tb volume get models bge-m3/config.json -     # print to stdout
+tb volume get models bge-m3 ./local-copy      # a directory
+tb volume rm models old-checkpoints -r
+```
+</TabItem>
+<TabItem label="Python">
+```python
+vol = tb.Volume.create("models")              # returns the existing volume if there is one
+vol.put_directory("./bge-m3", "bge-m3")
+vol.write_file("notes.txt", "hello")
+vol.listdir("bge-m3")                         # [{"path", "size_bytes", "is_dir", "mode", "modified_at"}]
+vol.read_text("notes.txt")
+vol.get_file("bge-m3/config.json", "config.json")
+vol.remove("old-checkpoints", recursive=True)
+```
+</TabItem>
+<TabItem label="JavaScript">
+```ts
+const vol = await tb.volumes.create("models");
+await vol.writeFile("notes.txt", "hello");
+const files = await vol.listdir("", { recursive: true });
+const text = await vol.readText("notes.txt");
+await vol.remove("old-checkpoints", { recursive: true });
+```
+</TabItem>
+<TabItem label="HTTP">
+```sh
+curl -X POST https://gateway.tensorbase.ai/v1/workspaces/acme/volumes \
+  -H "Authorization: Bearer $TB_API_KEY" -d '{"name": "models"}'
+
+curl -X PUT "https://gateway.tensorbase.ai/v1/volumes/vol_abc123/content?path=notes.txt" \
+  -H "Authorization: Bearer $TB_API_KEY" --data-binary @notes.txt
+```
+</TabItem>
+</Tabs>
+
+The console's **Volumes** page browses, uploads, downloads and deletes files too.
+
+## Mount it
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+# Functions, endpoints, task queues and schedules
+@app.function(volumes=[tb.Volume("models", "/models", read_only=True)])
+def predict(x): ...
+
+# Sandboxes and desktops
+sbx = tb.Sandbox.create(volumes=[tb.Volume("work", "/work")])
+desk = tb.Desktop.create(volumes={"/data": "datasets"})     # a mapping works too
+```
+</TabItem>
+<TabItem label="JavaScript">
+```ts
+const sbx = await tb.sandboxes.create({ volumes: [{ volume: "work", mountPath: "/work" }] });
+const desk = await tb.desktops.create({ volumes: [tb.volume("datasets").at("/data", true)] });
+```
+</TabItem>
+<TabItem label="HTTP">
+```json
+{ "volumes": [{ "volume": "work", "mount_path": "/work", "read_only": false }] }
+```
+</TabItem>
+</Tabs>
+
+<Param name="volume" type="str" required>The volume's name or `vol_…` ID.</Param>
+<Param name="mount_path" type="str" required>An absolute path in the workload, such as `/data`. Not `/` or a system directory (`/etc`, `/usr`, `/proc`, …).</Param>
+<Param name="read_only" type="bool" default="false">Mount without write access. Use it for shared models and datasets.</Param>
+
+A workload can mount up to 8 volumes. The same volume can be mounted by any number of workloads at
+once.
+
+## How it stays in sync
+
+Each server keeps a copy of the volumes its workloads use, so reads and writes run at local-disk
+speed. Copies and the stored volume are kept in step:
+
+<Steps>
+
+1. **When a workload starts**, its server brings its copy up to date. The first workload on a
+   server downloads the volume; later starts there only fetch what changed.
+
+2. **While it runs**, changes are committed every 30 seconds, and changes made elsewhere (by the
+   API or other servers) arrive in the same rhythm. Writes through the API reach running
+   workloads within seconds.
+
+3. **When it pauses, sleeps, is snapshotted or stops**, its last changes are committed first.
+
+</Steps>
+
+Workloads on the same server share one copy, so they see each other's writes immediately. Across
+servers a volume behaves like a shared folder with a short delay, not like a disk:
+
+- When two writers change the same file, the last commit wins. Write to different files, for
+  example one output file per task, and you never lose a write.
+- A file changed locally and deleted elsewhere is kept, so no local work disappears.
+- Reads through the API ask running workloads to commit first, so a file a function just wrote is
+  readable straight away.
+
+<Accordion title="What is synced">
+Regular files and directories, with their permission bits and modification times. Symbolic
+links, sockets and device files stay local to the workload and are not stored. Files are stored
+by content, so identical files in a volume are stored and uploaded once.
+</Accordion>
+
+<Accordion title="Sandboxes and desktops">
+Sandboxes and desktops are VMs, so each gets its own disk with the volume's files when it starts.
+Its changes are copied back every 30 seconds and when it pauses or stops. Changes made elsewhere
+reach it the next time it starts. A sandbox started from a [snapshot](/agents/snapshots/) sees the
+volume as it was when the snapshot was taken.
+</Accordion>
+
+## Limits and pricing
+
+| Limit | Value |
+| --- | --- |
+| Size of one volume | 100 GiB |
+| Size of one file | 5 GiB |
+| Files and directories per volume | 200,000 |
+| Volumes per workload | 8 |
+
+Storage is billed per GB-hour of the volume's size, measured from its files. Deleting files frees
+their space; deleting the volume deletes everything in it. A volume cannot be deleted while
+running workloads mount it: stop them first.
+
+## Good uses
+
+- **Model weights and datasets**: download once into a volume, mount read-only everywhere, and
+  skip the download on every cold start.
+- **Agent output**: have each sandbox or task write its results under its own directory, then
+  collect them with `tb volume get` or the API.
+- **Caches**: pip, Hugging Face or build caches that survive container restarts.

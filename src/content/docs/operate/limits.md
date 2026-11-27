@@ -1,0 +1,29 @@
+---
+title: Limits
+description: What one workspace and one call can do.
+---
+
+## Per workspace
+
+Each workspace has limits on concurrent containers and desktops and an optional monthly spend cap.
+See them under **Settings** in the console; contact us to raise them.
+
+## Per call and resource
+
+| Limit | Value |
+| --- | --- |
+| Function, endpoint or task `timeout` | Up to 24 hours (default 5 minutes) |
+| Request body of an endpoint | 64 MiB |
+| Code upload (`tb deploy`) | 512 MiB |
+| Sandbox file read or write | 64 MiB per request |
+| `exec` output | 32 MiB per stream |
+| Desktop `wait` action | 30 seconds |
+| Desktop `type` action | 100,000 characters |
+| One-time stream URLs (`live_url`, `cdp_url`) | 60 seconds |
+| `wait_seconds` on API calls | 60 seconds |
+| Volume size / file size / entries | 100 GiB / 5 GiB / 200,000 |
+| Volumes per workload | 8 |
+| Sandbox `ttl` | 10 seconds to 30 days |
+| Labels / secrets per sandbox | 64 / 64 |
+
+GPUs are not available yet. Requests that ask for one get `400 GPU_UNAVAILABLE`.

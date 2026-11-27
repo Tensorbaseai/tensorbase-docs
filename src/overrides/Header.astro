@@ -1,0 +1,101 @@
+---
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import { locate, tabs } from '../lib/tabs';
+
+const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
+---
+
+<div class="tb-header">
+  <div class="tb-title"><SiteTitle /></div>
+  <nav class="tb-tabs" aria-label="Sections">
+    {tabs.map((t) => (
+      <a href={t.link} aria-current={t === tab ? 'page' : undefined}>{t.label}</a>
+    ))}
+  </nav>
+  <div class="tb-actions">
+    <div class="tb-search"><Search /></div>
+    <a class="tb-link sl-hidden md:sl-flex" href="https://status.tensorbase.ai">Status</a>
+    <div class="sl-hidden md:sl-flex tb-theme"><ThemeSelect /></div>
+    <a class="tb-cta sl-hidden md:sl-flex" href="https://console.tensorbase.ai">Console</a>
+  </div>
+</div>
+
+<style>
+  .tb-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    height: 100%;
+  }
+  .tb-title {
+    flex: none;
+    min-width: 0;
+    overflow: clip;
+    padding: 0.25rem;
+    margin: -0.25rem;
+  }
+  .tb-tabs {
+    display: none;
+    gap: 0.25rem;
+    margin-inline: auto;
+  }
+  .tb-tabs a {
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0.4rem 0.8rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tb-tabs a:hover {
+    color: var(--sl-color-white);
+    background: var(--tb-hover);
+  }
+  .tb-tabs a[aria-current='page'] {
+    color: var(--sl-color-white);
+    background: var(--tb-tab-active);
+  }
+  .tb-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-inline-start: auto;
+  }
+  .tb-tabs + .tb-actions {
+    margin-inline-start: 0;
+  }
+  .tb-link {
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .tb-link:hover {
+    color: var(--sl-color-white);
+  }
+  .tb-cta {
+    align-items: center;
+    background: var(--sl-color-accent);
+    color: #fff;
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 600;
+    padding: 0.4rem 0.95rem;
+    border-radius: 999px;
+  }
+  .tb-cta:hover {
+    background: var(--tb-accent-strong);
+  }
+  .tb-theme :global(starlight-theme-select label) {
+    color: var(--sl-color-gray-2);
+  }
+  @media (min-width: 64rem) {
+    .tb-tabs {
+      display: flex;
+    }
+  }
+</style>

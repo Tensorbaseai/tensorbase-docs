@@ -1,0 +1,92 @@
+---
+title: Functions
+description: Python functions you deploy once and call from anywhere with .remote(), .map() and .spawn().
+---
+
+import { Param, Tabs, TabItem } from '../../../components';
+
+```python title="pipeline.py"
+import tensorbase as tb
+
+app = tb.App("pipeline")
+
+@app.function(cpu=2, memory="4Gi", retries=2, timeout=600)
+def embed(doc: str) -> list[float]:
+    ...
+```
+
+Deploy with `tb deploy pipeline.py`, then call the function:
+
+```python
+embed.remote("hello")                # one call; waits for the result
+embed.map(documents)                 # many calls in parallel, results in input order
+task = embed.spawn("hello")          # queued; runs in the background
+task.result(timeout=300)
+```
+
+Calling `embed("hello")` without `.remote()` runs it locally, which is handy in tests.
+
+## Calling from elsewhere
+
+Code that does not import the module looks the function up by app and name:
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+embed = tb.Function.lookup("pipeline", "embed")
+embed.remote("hello")
+```
+</TabItem>
+<TabItem label="JavaScript">
+```ts
+const embed = tb.fn("pipeline", "embed");
+await embed.remote("hello");
+```
+</TabItem>
+<TabItem label="Shell">
+```sh
+tb invoke pipeline/embed '"hello"'       # JSON argument
+tb run pipeline/embed '"hello"'          # queue a task and wait for it
+```
+</TabItem>
+<TabItem label="HTTP">
+```sh
+# DEP is the deployment ID (dep_…): tb deployments pipeline
+curl -X POST https://gateway.tensorbase.ai/v1/deployments/$DEP:invoke \
+  -H "Authorization: Bearer $TB_API_KEY" \
+  -d '{"args": ["hello"]}'
+```
+</TabItem>
+</Tabs>
+
+Arguments and results travel as JSON. `.map()` spreads tuples as positional arguments and dicts as
+keyword arguments. An exception in your function is raised on the caller's side as
+`tb.RemoteError`, with the original type and traceback.
+
+## Options
+
+<Param name="cpu" type="float" default="1">vCPUs. Fractions are allowed, for example `0.5`.</Param>
+<Param name="memory" type="int | str" default="1024">MiB, or a size such as `"512Mi"` or `"4Gi"`.</Param>
+<Param name="timeout" type="int" default="300">Seconds per call, up to 86400 (24 hours).</Param>
+<Param name="retries" type="int" default="0">How often a failed call is retried.</Param>
+<Param name="image" type="tb.Image" default="python:3.12-slim">The [image](/compute/images/) to run in.</Param>
+<Param name="secrets" type="list[str]">Workspace [secrets](/compute/secrets/) exposed as environment variables.</Param>
+<Param name="env" type="dict[str, str]">Extra environment variables.</Param>
+<Param name="volumes" type="list[tb.Volume]">[Volumes](/storage/volumes/) to mount, for example `[tb.Volume("models", "/models")]`.</Param>
+<Param name="min_containers, max_containers, concurrency, keep_warm_seconds" type="int">[Scaling](/compute/scaling/). By default a function scales to zero.</Param>
+<Param name="name" type="str" default="the function name">Deployment name, with `_` turned into `-`.</Param>
+
+`tb.App("name", image=…, secrets=[…])` sets an image and secrets for every function in the app.
+
+## Inside the container
+
+Your module is imported once per container, so expensive setup at import time (loading a model,
+opening a client) is paid on the cold start only. The container has these environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `TB_DEPLOYMENT_ID` | The deployment (`dep_…`) |
+| `TB_WORKSPACE_ID` | The workspace (`wsp_…`) |
+| `TB_CONCURRENCY` | Calls one container handles at once |
+
+Output on stdout and stderr goes to the deployment's [logs](/operate/logs-and-metrics/).

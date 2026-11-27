@@ -1,0 +1,72 @@
+---
+// One documented field: name, type, required/default, description.
+interface Props {
+  name: string;
+  type?: string;
+  required?: boolean;
+  default?: string;
+}
+const { name, type, required, default: def } = Astro.props;
+---
+
+<div class="tb-param">
+  <div class="tb-param-head">
+    <code class="tb-param-name">{name}</code>
+    {type && <span class="tb-param-type">{type}</span>}
+    {required && <span class="tb-param-req">required</span>}
+    {def !== undefined && <span class="tb-param-def">default: <code>{def}</code></span>}
+  </div>
+  <div class="tb-param-body"><slot /></div>
+</div>
+
+<style>
+  .tb-param {
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--tb-line);
+  }
+  .tb-param:first-of-type {
+    border-top: 1px solid var(--tb-line);
+  }
+  .tb-param + .tb-param {
+    border-top: 0;
+    margin-top: 0;
+  }
+  .tb-param-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .tb-param-name {
+    font-weight: 650;
+    color: var(--sl-color-accent-high) !important;
+    background: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font-size: 0.875rem !important;
+  }
+  :global([data-theme='light']) .tb-param-name {
+    color: var(--sl-color-accent) !important;
+  }
+  .tb-param-type {
+    font-family: var(--sl-font-mono);
+    color: var(--sl-color-gray-3);
+  }
+  .tb-param-req {
+    color: var(--tb-delete);
+    font-family: var(--sl-font-mono);
+    font-size: 0.75rem;
+  }
+  .tb-param-def {
+    color: var(--sl-color-gray-3);
+  }
+  .tb-param-body {
+    margin-top: 0.35rem;
+    font-size: 0.9rem;
+    color: var(--sl-color-gray-2);
+  }
+  .tb-param-body :global(p) {
+    margin: 0;
+  }
+</style>

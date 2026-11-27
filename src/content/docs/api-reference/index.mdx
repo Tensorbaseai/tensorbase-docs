@@ -1,0 +1,79 @@
+---
+title: API reference
+description: The REST API under https://gateway.tensorbase.ai/v1. Everything the console, the CLI and the SDKs do goes through it.
+---
+
+import { Card, Cards } from '../../../components';
+
+## Base URL
+
+```text
+https://gateway.tensorbase.ai/v1
+```
+
+## Authentication
+
+Send a bearer token: a workspace API key (`tbk_…`) or a TensorId access token. See
+[Authentication](/start/authentication/).
+
+```sh
+curl https://gateway.tensorbase.ai/v1/me -H "Authorization: Bearer $TB_API_KEY"
+```
+
+Paths that take `{workspace}` accept the workspace's slug or its `wsp_…` ID. With an API key, you
+can also refer to a volume by name instead of its ID.
+
+## Conventions
+
+| | |
+| --- | --- |
+| **Bodies** | JSON, except file contents, which are raw bytes (`application/octet-stream`) |
+| **Timestamps** | RFC 3339, in UTC |
+| **Sizes** | MiB, except where a field says bytes; CPU in millicores (1000 = 1 vCPU) |
+| **IDs** | Prefixed by type: `wsp_`, `app_`, `dep_`, `ver_`, `ctr_`, `tsk_`, `sbx_`, `dsk_`, `vol_`, `img_`, `key_` |
+| **Custom methods** | A colon after the resource: `POST /v1/sandboxes/{id}:exec`, `POST /v1/deployments/{id}:invoke` |
+
+## Pagination
+
+Lists return `items` and `next_cursor`. Pass `limit` (up to 200) and the `cursor` from the previous
+page until `next_cursor` is `null`.
+
+```json
+{ "items": [ … ], "next_cursor": "eyJ0IjoiMjAyNi0xMS0yN1QxMDowMDowMFoifQ" }
+```
+
+## Waiting for changes
+
+Calls that start something slow (creating a sandbox, waking a desktop, waiting for a task) accept
+`?wait_seconds=N` (up to 60). The response comes when the change is done or the time is up, with
+the resource as it is at that moment.
+
+## Retrying safely
+
+Send an `Idempotency-Key` header with any `POST`. A retry with the same key gets the first
+response instead of creating a second resource.
+
+```sh
+curl -X POST https://gateway.tensorbase.ai/v1/workspaces/acme/sandboxes \
+  -H "Authorization: Bearer $TB_API_KEY" -H "Idempotency-Key: $(uuidgen)" -d '{}'
+```
+
+## Try it
+
+Every endpoint page has a **Try it** button that sends the request from your browser. Your API key
+stays in that browser tab.
+
+## Machine-readable
+
+The OpenAPI 3.1 description of this API is in the
+[docs repository](https://github.com/Tensorbaseai/tensorbase-docs/blob/main/api/openapi.yaml), and
+every endpoint page is also Markdown: add `.md` to its URL.
+
+<Cards cols={2}>
+  <Card title="Errors" icon="warning" href="/api-reference/errors/">
+    One error shape, and what each code means.
+  </Card>
+  <Card title="Create a sandbox" icon="seti:shell" href="/api-reference/sandboxes/create-sandbox/">
+    A typical first call.
+  </Card>
+</Cards>

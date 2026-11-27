@@ -1,32 +1,68 @@
 ---
-title: Tensorbase documentation
-description: Run functions, endpoints, edge workers, sandboxes and desktops for agents, billed per second.
-template: splash
-hero:
-  tagline: Serverless functions, edge workers, sandboxes and desktops for agents. Pay per second, nothing for idle.
-  actions:
-    - text: Quickstart
-      link: /start/quickstart/
-      icon: right-arrow
-    - text: Open the console
-      link: https://console.tensorbase.ai
-      variant: minimal
+title: Introduction
+description: Run code for agents and AI apps. Python functions, HTTP endpoints, sandboxes, desktops and volumes, billed per second and free when idle.
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import { Card, Cards } from '../../components';
 
-<CardGrid>
-  <Card title="Functions and endpoints" icon="rocket">
-    Decorate a Python function, run `tb deploy`, call it with `.remote()` or over HTTPS.
-    [Functions](/compute/functions/)
+Tensorbase runs your code on dedicated servers in Europe. Deploy a Python function with one
+command and call it from anywhere. Give an agent its own VM or a full Linux desktop. Keep model
+weights and agent output in volumes that every workload can mount. You pay per second while code
+runs, and nothing while it is scaled to zero.
+
+<Cards cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/start/quickstart/">
+    Install the CLI, deploy a function and an endpoint, and call them. About five minutes.
   </Card>
-  <Card title="Edge workers" icon="seti:javascript">
-    Fetch handlers in V8 isolates, routed to your own domain. [Edge workers](/compute/edge-workers/)
+  <Card title="Core concepts" icon="open-book" href="/start/concepts/">
+    Workspaces, apps, deployments and containers, and how they fit together.
   </Card>
-  <Card title="Sandboxes" icon="seti:shell">
-    Firecracker microVMs for code your agents write. [Sandboxes](/machines/sandboxes/)
+</Cards>
+
+## What you can run
+
+<Cards cols={3}>
+  <Card title="Functions" icon="seti:python" href="/compute/functions/">
+    Call Python with `.remote()`, `.map()` and `.spawn()`.
   </Card>
-  <Card title="Desktops" icon="laptop">
-    A Linux desktop per agent, with a computer-use API and a live view. [Desktops](/machines/desktops/)
+  <Card title="Endpoints" icon="external" href="/compute/endpoints/">
+    HTTP handlers and ASGI apps at an HTTPS URL. They scale to zero.
   </Card>
-</CardGrid>
+  <Card title="Task queues" icon="list-format" href="/compute/task-queues/">
+    Background work with retries. Containers scale with the queue.
+  </Card>
+  <Card title="Edge workers" icon="seti:javascript" href="/compute/edge-workers/">
+    `fetch` handlers in V8 isolates, on your own domain.
+  </Card>
+  <Card title="Sandboxes" icon="seti:shell" href="/agents/sandboxes/">
+    Firecracker VMs for code your agents write: exec, files, ports and snapshots.
+  </Card>
+  <Card title="Desktops" icon="laptop" href="/agents/desktops/">
+    A Linux desktop with Chrome for computer-use agents, with a live view.
+  </Card>
+  <Card title="Volumes" icon="seti:folder" href="/storage/volumes/">
+    Durable files shared by functions, sandboxes and desktops.
+  </Card>
+  <Card title="Schedules" icon="seti:clock" href="/compute/schedules/">
+    Cron jobs for functions and edge workers.
+  </Card>
+  <Card title="Images and secrets" icon="seti:docker" href="/compute/images/">
+    Dependencies built once and cached, and encrypted credentials.
+  </Card>
+</Cards>
+
+## How you use it
+
+| Interface | Use it for |
+| --- | --- |
+| [`tb` CLI](/sdks/cli/) | Deploying code, managing volumes, secrets, keys, sandboxes and desktops |
+| [Python SDK](/sdks/python/) (`pip install tensorbase-sdk`) | Defining apps, and calling functions and machines from Python |
+| [JavaScript SDK](/sdks/javascript/) (`npm install @tensorbase/sdk`) | Calling functions, and driving volumes, sandboxes and desktops from Node.js |
+| [HTTP API](/api-reference/) at `https://gateway.tensorbase.ai/v1` | Everything, from any language |
+| [Console](https://console.tensorbase.ai) | Watching deployments, logs, usage and desktops, and managing your workspace |
+
+:::tip[For agents]
+Every page is also plain Markdown: add `.md` to the URL, or use **Copy page** above. An index of
+the whole site is at [`/llms.txt`](/llms.txt), and everything in one file at
+[`/llms-full.txt`](/llms-full.txt).
+:::

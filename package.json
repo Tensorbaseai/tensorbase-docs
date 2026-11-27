@@ -10,10 +10,14 @@
   "scripts": {
     "dev": "astro dev --port 8856",
     "build": "astro build",
-    "preview": "astro preview --port 8856"
+    "preview": "astro preview --port 8856",
+    "contract:pull": "node scripts/pull-contract.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.2",
-    "astro": "^7.4.13"
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "astro": "^7.4.13",
+    "yaml": "^2.9.1"
   }
 }

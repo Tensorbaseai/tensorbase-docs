@@ -1,0 +1,97 @@
+---
+title: Sandboxes
+description: Firecracker microVMs for code your agents write, with exec, files, preview URLs, volumes and snapshots.
+---
+
+import { Param, Tabs, TabItem } from '../../../components';
+
+A sandbox is a microVM with its own kernel, disk and network policy. Use it for code you do not
+trust: code an LLM wrote, user uploads, or anything that should not share a kernel with you.
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+import tensorbase as tb
+
+with tb.Sandbox.create(image="tensorbase/sandbox:python3.12", egress="none") as sbx:
+    sbx.files.write("/work/solution.py", generated_code)
+    result = sbx.exec("python /work/solution.py", timeout=30)
+    print(result.exit_code, result.stdout, result.stderr)
+```
+</TabItem>
+<TabItem label="JavaScript">
+```ts
+const sbx = await tb.sandboxes.create({ image: "tensorbase/sandbox:python3.12", egress: { mode: "none" } });
+await sbx.writeFile("/work/solution.py", generatedCode);
+const r = await sbx.exec("python /work/solution.py", { timeout: 30 });
+console.log(r.exit_code, r.stdout, r.stderr);
+await sbx.delete();
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+tb sandbox create tensorbase/sandbox:python3.12     # prints the sandbox ID
+tb sandbox exec sbx_abc123 python -c 'print(2**64)'
+tb sandbox rm sbx_abc123
+```
+</TabItem>
+</Tabs>
+
+The `with` block deletes the sandbox at the end; without it, call `sbx.delete()`. A new sandbox
+boots in about half a second once its image is cached on the server.
+
+## Create options
+
+<Param name="image" type="str" default="tensorbase/sandbox:python3.12">Any OCI image, or an `img_…` image you built.</Param>
+<Param name="cpu, memory, disk" type="float, int, int" default="1, 1024, 10240">vCPUs, MiB of memory, MiB of disk.</Param>
+<Param name="egress" type="str" default="open">`"open"`, `"allowlist"` (with `allow=[…]` hosts or CIDRs) or `"none"`.</Param>
+<Param name="env, secrets" type="dict, list[str]">Environment variables and workspace [secrets](/compute/secrets/).</Param>
+<Param name="volumes" type="list[tb.Volume]">Workspace [volumes](/storage/volumes/) to mount, for example `[tb.Volume("datasets", "/data", read_only=True)]`.</Param>
+<Param name="idle_timeout" type="int" default="300">Pause after this many seconds without API calls; `0` never pauses.</Param>
+<Param name="ttl" type="int">Delete the sandbox after this many seconds (10 to 2592000).</Param>
+<Param name="from_snapshot" type="str">Start from a [snapshot](/agents/snapshots/).</Param>
+<Param name="name, labels" type="str, dict">For your own bookkeeping; labels show in the console.</Param>
+
+## Working with a sandbox
+
+```python
+sbx.exec("pip install requests", timeout=120)
+sbx.exec("make test", cwd="/work", env={"CI": "1"})
+sbx.files.write("/work/data.json", b"{}")
+sbx.files.read("/work/out.txt")          # bytes
+sbx.files.read_text("/work/out.txt")     # str
+sbx.files.list("/work")                  # [{"name", "path", "is_dir", "size_bytes", …}]
+url = sbx.expose(3000)                   # https://sbx-<id>-3000.tensorbase.run
+```
+
+`exec` runs the command with `/bin/sh -lc` and returns its exit code, stdout and stderr. Each
+stream keeps its first 32 MiB and the result says `truncated`; write large output to a file. Ports you expose need a workspace
+API key unless you pass `public=True`.
+
+## Networking
+
+Sandboxes reach the public internet only, even with `egress="open"`: never private networks, cloud
+metadata services or our infrastructure.
+
+| `egress` | Reaches |
+| --- | --- |
+| `"open"` | The public internet |
+| `"allowlist"` | Only the hosts and CIDRs in `allow`, for example `allow=["pypi.org", "files.pythonhosted.org"]` |
+| `"none"` | Nothing |
+
+## Pause and resume
+
+A sandbox pauses after `idle_timeout` seconds without API calls: its memory is saved and billing
+for compute stops. The next API call resumes it in a fraction of a second, with every process
+where it was. Pause and resume by hand with `sbx.pause()` and `sbx.resume()`.
+
+## Lifecycle
+
+| Status | Meaning |
+| --- | --- |
+| `creating`, `starting` | Booting |
+| `running` | Ready for exec, files and ports |
+| `pausing`, `paused`, `resuming` | Memory being saved, saved, or being restored; a paused sandbox resumes on the next call |
+| `stopping`, `stopped` | Shut down (for example after its `ttl`) |
+| `failed` | Could not start; `status_message` says why |
+| `deleting` | Being deleted |

@@ -1,0 +1,22 @@
+---
+interface Props {
+  cols?: 1 | 2 | 3;
+}
+const { cols = 2 } = Astro.props;
+---
+
+<div class="tb-cards not-content" style={`--cols:${cols}`}><slot /></div>
+
+<style>
+  .tb-cards {
+    display: grid;
+    gap: 0.875rem;
+    grid-template-columns: 1fr;
+    margin-block: 1.25rem;
+  }
+  @media (min-width: 40rem) {
+    .tb-cards {
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    }
+  }
+</style>

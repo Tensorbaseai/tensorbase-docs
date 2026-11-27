@@ -1,0 +1,42 @@
+---
+title: Pricing and usage
+description: What you pay for, how usage is measured, and where to see it.
+---
+
+You pay for what runs, by the second, and for what you store:
+
+| What | Billed |
+| --- | --- |
+| Containers (functions, endpoints, task queues, schedules) | Per second, by vCPU and memory, while a container runs |
+| Sandboxes and desktops | Per second while running; a paused sandbox or sleeping desktop costs only its storage |
+| Edge workers | Per million requests |
+| Volumes | Per GB-hour of the files stored |
+| Snapshots | Per GB-hour |
+| Internet egress | Per GB |
+
+A deployment scaled to zero costs nothing. Current prices are on
+[tensorbase.ai](https://tensorbase.ai/#pricing) and at `GET /v1/pricing`, which needs no API key:
+
+```sh
+curl https://gateway.tensorbase.ai/v1/pricing
+```
+
+## Credits
+
+Usage is charged against your TensorId credits, the same credits other Tensorbase products use.
+When a workspace has no credits left, new work is refused with `402 RESOURCE_EXHAUSTED`.
+
+## Seeing your usage
+
+```sh
+tb usage          # this month so far, by resource class
+```
+
+The console's **Usage** page breaks it down by day, resource and class. Over HTTP:
+
+```sh
+curl "https://gateway.tensorbase.ai/v1/workspaces/acme/usage?from=2026-11-01&group_by=resource" \
+  -H "Authorization: Bearer $TB_API_KEY"
+```
+
+`group_by` is `day` (the default), `resource` or `resource_class`.

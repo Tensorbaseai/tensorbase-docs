@@ -1,0 +1,113 @@
+---
+title: Quickstart
+description: Install the CLI, sign in, deploy a function and an endpoint, and call them from Python, JavaScript and the shell.
+---
+
+import { Steps, Tabs, TabItem, Card, Cards } from '../../../components';
+
+<Steps>
+
+1. **Install the CLI and the Python SDK**
+
+   ```sh
+   curl -fsSL https://gateway.tensorbase.ai/install.sh | sh
+   pip install tensorbase-sdk
+   ```
+
+   The installer checks the download against its SHA-256 and puts `tb` in `~/.local/bin`. It
+   supports Linux and macOS on x86-64 and ARM. On Windows, download
+   [`tb-windows-amd64.exe`](https://gateway.tensorbase.ai/cli/tb-windows-amd64.exe). The SDK needs
+   Python 3.9 or newer and has no dependencies.
+
+2. **Sign in**
+
+   ```sh
+   tb login        # opens TensorId in your browser
+   tb whoami
+   ```
+
+   Your first sign-in creates a personal workspace. `tb workspaces` lists the workspaces you
+   belong to, and `tb use WORKSPACE` switches between them.
+
+3. **Write an app**
+
+   ```python title="hello.py"
+   import tensorbase as tb
+
+   app = tb.App("hello")
+
+   @app.function(cpu=0.5, memory=512)
+   def square(x: int) -> int:
+       return x * x
+
+   @app.endpoint(public=True, keep_warm_seconds=120)
+   def greet(name: str = "world") -> dict:
+       return {"message": f"Hello, {name}!"}
+   ```
+
+4. **Deploy it**
+
+   ```sh
+   tb deploy hello.py
+   ```
+
+   `tb deploy` builds what the code needs and creates one deployment per decorated function:
+   `hello/square` and `hello/greet`.
+
+5. **Call it**
+
+   <Tabs syncKey="lang">
+   <TabItem label="Shell">
+   ```sh
+   tb invoke hello/square 7          # 49
+   curl -X POST https://greet-<workspace>.tensorbase.run/ -d '{"name": "Ada"}'
+   ```
+   </TabItem>
+   <TabItem label="Python">
+   ```python
+   import tensorbase as tb
+
+   square = tb.Function.lookup("hello", "square")
+   square.remote(12)         # 144
+   square.map(range(5))      # [0, 1, 4, 9, 16]
+   ```
+   </TabItem>
+   <TabItem label="JavaScript">
+   ```ts
+   import { Tensorbase } from "@tensorbase/sdk";
+
+   const tb = new Tensorbase();   // reads TB_API_KEY and TB_WORKSPACE
+   await tb.fn("hello", "square").remote(12);   // 144
+   ```
+   </TabItem>
+   </Tabs>
+
+</Steps>
+
+The first call starts a container, which takes about a second. Later calls reuse it until it has
+been idle for `keep_warm_seconds`.
+
+## While you develop
+
+```sh
+tb serve hello.py            # redeploys on every save and streams the logs
+tb logs hello/square -f      # follow one deployment's logs
+tb usage                     # this month's usage
+```
+
+## Next steps
+
+<Cards cols={2}>
+  <Card title="Give an agent a sandbox" icon="seti:shell" href="/agents/sandboxes/">
+    Run code an LLM wrote in its own VM, with files, ports and snapshots.
+  </Card>
+  <Card title="Store files in a volume" icon="seti:folder" href="/storage/volumes/">
+    Keep model weights and agent output where every workload can reach them.
+  </Card>
+  <Card title="Create an API key" icon="padlock" href="/start/authentication/">
+    For programs, servers and CI.
+  </Card>
+  <Card title="Browse the API" icon="seti:json" href="/api-reference/">
+    Every endpoint, with examples you can run.
+  </Card>
+</Cards>

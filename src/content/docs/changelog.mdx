@@ -1,0 +1,34 @@
+---
+title: Changelog
+description: What changed in Tensorbase, newest first.
+tableOfContents: false
+---
+
+## November 27, 2026
+
+**Durable volumes.** Volumes no longer live on one server. Their files are stored centrally and
+every server keeps a synced copy, so a volume works the same wherever a workload runs.
+
+- Mount volumes in [sandboxes](/agents/sandboxes/) and [desktops](/agents/desktops/), not only
+  functions, and mount any volume read-only.
+- Read, write and delete files from anywhere: `tb volume put/get/ls/rm`, `tb.Volume` in Python,
+  `tb.volumes` in JavaScript, and new [API endpoints](/api-reference/storage/write-volume-file/).
+- The console browses, uploads, downloads and deletes volume files.
+- Storage is metered per GB-hour of the files in a volume.
+
+**The JavaScript SDK** drives sandboxes, desktops and volumes.
+
+**Install the CLI** with `curl -fsSL https://gateway.tensorbase.ai/install.sh | sh`.
+
+**Status page** at [status.tensorbase.ai](https://status.tensorbase.ai), with 90 days of uptime,
+incidents and an Atom feed, and a public [`GET /v1/health`](/api-reference/observability/get-health/).
+
+**Docs**: a new layout, an API reference with request examples and **Try it**, and every page as
+Markdown for agents ([`/llms.txt`](/llms.txt)).
+
+**Desktops** render Chinese, Japanese and Korean text.
+
+## November 26, 2026
+
+Tensorbase launches: functions, endpoints, task queues, schedules, edge workers, sandboxes and
+desktops, billed per second against TensorId credits.

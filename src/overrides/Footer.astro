@@ -1,0 +1,56 @@
+---
+import EditLink from 'virtual:starlight/components/EditLink';
+import Pagination from 'virtual:starlight/components/Pagination';
+
+const path = Astro.url.pathname;
+const issue = `https://github.com/Tensorbaseai/tensorbase-docs/issues/new?title=${encodeURIComponent('Docs: ' + Astro.locals.starlightRoute.entry.data.title)}&body=${encodeURIComponent('Page: https://docs.tensorbase.ai' + path + '\n\n')}`;
+---
+
+<footer class="sl-flex">
+  <Pagination />
+  <div class="tb-foot">
+    <div class="tb-foot-links">
+      <EditLink />
+      <a href={issue} target="_blank" rel="noopener">Report an issue</a>
+    </div>
+    <div class="tb-foot-links">
+      <a href="https://tensorbase.ai">tensorbase.ai</a>
+      <a href="https://console.tensorbase.ai">Console</a>
+      <a href="https://status.tensorbase.ai">Status</a>
+    </div>
+  </div>
+</footer>
+
+<style>
+  footer {
+    flex-direction: column;
+    gap: 2rem;
+  }
+  .tb-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--tb-line);
+    font-size: 0.8125rem;
+  }
+  .tb-foot-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .tb-foot a,
+  .tb-foot :global(a) {
+    color: var(--sl-color-gray-3);
+    text-decoration: none;
+  }
+  .tb-foot a:hover,
+  .tb-foot :global(a:hover) {
+    color: var(--sl-color-white);
+  }
+  .tb-foot :global(.sl-flex) {
+    font-size: inherit;
+  }
+</style>

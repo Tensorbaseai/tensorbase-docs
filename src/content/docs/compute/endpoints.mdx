@@ -1,0 +1,65 @@
+---
+title: Endpoints
+description: HTTP handlers and ASGI apps at an HTTPS URL that scale to zero.
+---
+
+An **endpoint** turns a function into an HTTP handler. The JSON body (or the query string) becomes
+its keyword arguments, and the return value is the JSON response.
+
+```python
+@app.endpoint(public=True, keep_warm_seconds=120)
+def greet(name: str = "world") -> dict:
+    return {"hello": name}
+```
+
+```sh
+curl -X POST https://greet-acme.tensorbase.run/ -d '{"name": "Ada"}'
+curl 'https://greet-acme.tensorbase.run/?name=Ada'
+```
+
+## ASGI apps
+
+An **ASGI** app (FastAPI, Starlette, Django with ASGI, …) serves its own routes. Decorate a
+function that returns the app:
+
+```python
+from fastapi import FastAPI
+
+web = FastAPI()
+
+@web.get("/hello")
+def hello(name: str = "world"):
+    return {"hello": name}
+
+image = tb.Image(python_packages=["fastapi"])
+
+@app.asgi(image=image, concurrency=32, keep_warm_seconds=120)
+def serve():
+    return web
+```
+
+## URLs and access
+
+Each endpoint gets `https://<name>-<workspace>.tensorbase.run`. `tb deployments APP` and
+`Function.url` show it.
+
+- Without `public=True`, callers need a workspace API key: `Authorization: Bearer tbk_…`.
+- With `public=True`, anyone can call it. Check your own credentials inside the handler.
+
+Request bodies are limited to 64 MiB.
+
+## Scaling
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `min_containers` | Containers kept running; `0` scales to zero | `0` |
+| `max_containers` | Most containers at once | `10` |
+| `concurrency` | Requests one container handles at once | `1` |
+| `keep_warm_seconds` | Idle time before a container stops | `60` |
+
+When no container is running, the first request waits while one starts (about a second with a
+cached image) instead of failing. See [Scaling](/compute/scaling/) for the details. You pay per
+second while containers run, so an endpoint scaled to zero costs nothing.
+
+Endpoints take the same resource options as [functions](/compute/functions/#options): `cpu`,
+`memory`, `timeout`, `image`, `secrets`, `env` and `volumes`.

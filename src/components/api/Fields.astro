@@ -1,0 +1,115 @@
+---
+import { inline } from '../../lib/openapi.mjs';
+
+interface Field {
+  name: string;
+  type: string;
+  required?: boolean;
+  readOnly?: boolean;
+  description?: string;
+  default?: unknown;
+  enum?: unknown[];
+  children?: Field[];
+}
+interface Props {
+  fields: Field[];
+  nested?: boolean;
+}
+const { fields, nested } = Astro.props;
+const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+---
+
+<div class:list={['tb-fields', { nested }]}>
+  {fields.map((f) => (
+    <div class="tb-field">
+      <div class="tb-field-head">
+        <code class="tb-field-name">{f.name}</code>
+        <span class="tb-field-type">{f.type}</span>
+        {f.required && <span class="tb-field-req">required</span>}
+        {f.readOnly && <span class="tb-field-ro">read-only</span>}
+        {f.default !== undefined && (
+          <span class="tb-field-def">
+            default: <code>{show(f.default)}</code>
+          </span>
+        )}
+      </div>
+      {f.description && <p class="tb-field-desc" set:html={inline(f.description)} />}
+      {f.enum && (
+        <p class="tb-field-enum">
+          One of: {f.enum.map((e, i) => <>{i > 0 && ', '}<code>{show(e)}</code></>)}
+        </p>
+      )}
+      {f.children && f.children.length > 0 && (
+        <details class="tb-field-children">
+          <summary>Show {f.children.length} {f.type.endsWith('[]') ? 'item fields' : 'fields'}</summary>
+          <Astro.self fields={f.children} nested />
+        </details>
+      )}
+    </div>
+  ))}
+</div>
+
+<style>
+  .tb-field {
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--tb-line);
+  }
+  .tb-fields:not(.nested) > .tb-field:first-child {
+    border-top: 1px solid var(--tb-line);
+  }
+  .nested .tb-field:last-child {
+    border-bottom: 0;
+  }
+  .tb-field-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .tb-field-name {
+    font-weight: 650;
+    font-size: 0.875rem;
+    color: var(--sl-color-accent-high);
+    background: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+  :global([data-theme='light']) .tb-field-name {
+    color: var(--sl-color-accent);
+  }
+  .tb-field-type,
+  .tb-field-req,
+  .tb-field-ro {
+    font-family: var(--sl-font-mono);
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-3);
+  }
+  .tb-field-req {
+    color: var(--tb-delete);
+  }
+  .tb-field-def {
+    color: var(--sl-color-gray-3);
+  }
+  .tb-field-desc,
+  .tb-field-enum {
+    margin: 0.35rem 0 0;
+    font-size: 0.875rem;
+    color: var(--sl-color-gray-2);
+  }
+  .tb-field-children {
+    margin-top: 0.5rem;
+    border: 1px solid var(--tb-line);
+    border-radius: 0.6rem;
+  }
+  .tb-field-children > summary {
+    cursor: pointer;
+    font-size: 0.8125rem;
+    color: var(--sl-color-gray-2);
+    padding: 0.35rem 0.75rem;
+  }
+  .tb-field-children > :global(.tb-fields) {
+    padding: 0 0.85rem;
+    border-top: 1px solid var(--tb-line);
+  }
+</style>

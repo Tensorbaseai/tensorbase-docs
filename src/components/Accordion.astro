@@ -1,0 +1,56 @@
+---
+interface Props {
+  title: string;
+  open?: boolean;
+}
+const { title, open } = Astro.props;
+---
+
+<details class="tb-acc" open={open}>
+  <summary>{title}</summary>
+  <div class="tb-acc-body"><slot /></div>
+</details>
+
+<style>
+  .tb-acc {
+    border: 1px solid var(--tb-line);
+    border-radius: 0.75rem;
+    margin-block: 0.6rem;
+    background: var(--tb-surface);
+  }
+  .tb-acc + .tb-acc {
+    margin-top: 0.5rem;
+  }
+  summary {
+    cursor: pointer;
+    list-style: none;
+    padding: 0.8rem 1rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    border-right: 2px solid var(--sl-color-gray-3);
+    border-bottom: 2px solid var(--sl-color-gray-3);
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+  details[open] summary::before {
+    transform: rotate(45deg);
+  }
+  .tb-acc-body {
+    padding: 0 1rem 0.9rem 2.05rem;
+    color: var(--sl-color-gray-2);
+  }
+  .tb-acc-body :global(> :first-child) {
+    margin-top: 0;
+  }
+</style>

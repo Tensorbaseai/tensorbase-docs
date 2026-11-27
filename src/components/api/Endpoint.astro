@@ -1,0 +1,467 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import Fields from './Fields.astro';
+import { API_BASE, fields, requestExample, responseExample, snippets, typeLabel, inline } from '../../lib/openapi.mjs';
+
+interface Props {
+  op: ReturnType<typeof import('../../lib/openapi.mjs').operations>[number];
+}
+const { op } = Astro.props;
+const methodClass = `method-${op.method.toLowerCase()}`;
+const segments = op.path.split(/(\{[^}]+\})/).filter(Boolean);
+const param = (p: any) => ({ name: p.name, type: typeLabel(p.schema ?? {}), required: !!p.required, description: p.description ?? p.schema?.description ?? '', default: p.schema?.default, enum: p.schema?.enum });
+const body = op.body;
+const bodyFields = body && body.contentType === 'application/json' ? fields(body.schema) : [];
+const responses = op.responses.map((r: any) => ({ ...r, example: responseExample(r), fields: r.schema ? fields(r.schema) : [] }));
+const ok = responses.find((r: any) => r.status.startsWith('2'));
+const codes = snippets(op);
+const playground = {
+  method: op.method,
+  path: op.path,
+  base: API_BASE,
+  public: op.public,
+  pathParams: op.pathParams.map((p: any) => p.name),
+  queryParams: op.queryParams.map((p: any) => ({ name: p.name, required: !!p.required })),
+  bodyType: body?.contentType ?? null,
+  body: requestExample(op),
+};
+---
+
+<div class="tb-endpoint">
+  <div class="tb-ep-main">
+    <div class="tb-ep-bar">
+      <span class:list={['tb-method', methodClass]}>{op.method}</span>
+      <code class="tb-ep-path">
+        {segments.map((s: string) => (s.startsWith('{') ? <span class="tb-ep-param">{s}</span> : <span>{s.split('/').map((x, i) => <>{i > 0 && <span class="tb-ep-slash">/</span>}{x}</>)}</span>))}
+      </code>
+      <button type="button" class="tb-ep-try" data-try>Try it ▸</button>
+    </div>
+
+    <h2 id="authorization">Authorization</h2>
+    {op.public ? (
+      <p>None. This endpoint is public.</p>
+    ) : (
+      <div class="tb-fields-wrap">
+        <Fields fields={[{ name: 'Authorization', type: 'header', required: true, description: 'Bearer token: a workspace API key (`tbk_…`) or a TensorId access token. See [Authentication](/start/authentication/).' }]} />
+      </div>
+    )}
+
+    {op.pathParams.length > 0 && (
+      <>
+        <h2 id="path-parameters">Path parameters</h2>
+        <Fields fields={op.pathParams.map(param)} />
+      </>
+    )}
+    {op.queryParams.length > 0 && (
+      <>
+        <h2 id="query-parameters">Query parameters</h2>
+        <Fields fields={op.queryParams.map(param)} />
+      </>
+    )}
+    {body && (
+      <>
+        <h2 id="body">Body <span class="tb-ep-ctype">{body.contentType}</span></h2>
+        {bodyFields.length ? <Fields fields={bodyFields} /> : <p set:html={inline(body.description || (body.contentType === 'application/octet-stream' ? 'The raw bytes.' : ''))} />}
+      </>
+    )}
+    <h2 id="response">Response</h2>
+    {responses.map((r: any) => (
+      <div class="tb-ep-response">
+        <p class="tb-ep-status">
+          <span class:list={['tb-status', `s${r.status[0]}`]}>{r.status}</span> <span set:html={inline(r.description)} />
+          {r.contentType && <span class="tb-ep-ctype">{r.contentType}</span>}
+        </p>
+        {r === ok && r.fields.length > 0 && <Fields fields={r.fields} />}
+      </div>
+    ))}
+  </div>
+
+  <aside class="tb-ep-side not-content">
+    <div class="tb-panel" data-tabs>
+      <div class="tb-panel-head">
+        <span class="tb-panel-title">{op.summary}</span>
+        <div class="tb-panel-tabs" role="tablist">
+          {codes.map((c: any, i: number) => <button type="button" role="tab" aria-selected={i === 0 ? 'true' : 'false'} data-lang={c.lang}>{c.lang}</button>)}
+        </div>
+        <button type="button" class="tb-panel-copy" aria-label="Copy" data-copy-panel>Copy</button>
+      </div>
+      {codes.map((c: any, i: number) => (
+        <div class="tb-panel-body" data-pane={c.lang} hidden={i !== 0}>
+          <Code code={c.code} lang={c.syntax} frame="none" />
+        </div>
+      ))}
+    </div>
+    {responses.some((r: any) => r.example !== null) && (
+      <div class="tb-panel" data-tabs>
+        <div class="tb-panel-head">
+          <div class="tb-panel-tabs" role="tablist">
+            {responses.filter((r: any) => r.example !== null).map((r: any, i: number) => <button type="button" role="tab" aria-selected={i === 0 ? 'true' : 'false'} data-lang={r.status}>{r.status}</button>)}
+          </div>
+        </div>
+        {responses.filter((r: any) => r.example !== null).map((r: any, i: number) => (
+          <div class="tb-panel-body" data-pane={r.status} hidden={i !== 0}>
+            {r.example ? <Code code={r.example} lang={r.contentType === 'application/json' ? 'json' : 'text'} frame="none" /> : <p class="tb-panel-empty">No content.</p>}
+          </div>
+        ))}
+      </div>
+    )}
+  </aside>
+
+  <dialog class="tb-try" data-try-dialog data-op={JSON.stringify(playground)}>
+    <form method="dialog" class="tb-try-form">
+      <header>
+        <span class:list={['tb-method', methodClass]}>{op.method}</span>
+        <code>{op.path}</code>
+        <button type="submit" value="close" class="tb-try-x" aria-label="Close">✕</button>
+      </header>
+      <label>API URL <input name="base" value={API_BASE} spellcheck="false" /></label>
+      {!op.public && <label>API key <input name="key" type="password" placeholder="tbk_…" autocomplete="off" spellcheck="false" /><small>Kept in this tab only (sessionStorage).</small></label>}
+      {op.pathParams.map((p: any) => <label>{p.name} <input name={`path:${p.name}`} required spellcheck="false" /></label>)}
+      {op.queryParams.map((p: any) => <label>{p.name}{!p.required && <span class="opt"> optional</span>} <input name={`query:${p.name}`} required={!!p.required} spellcheck="false" /></label>)}
+      {body?.contentType === 'application/json' && <label>Body <textarea name="body" rows="8" spellcheck="false">{JSON.stringify(playground.body ?? {}, null, 2)}</textarea></label>}
+      {body && body.contentType !== 'application/json' && <label>File <input name="file" type="file" /></label>}
+      <div class="tb-try-actions"><button type="button" class="tb-ep-try" data-send>Send request</button><span data-status></span></div>
+      <pre class="tb-try-out" data-out hidden></pre>
+    </form>
+  </dialog>
+</div>
+
+<script>
+  for (const ep of document.querySelectorAll<HTMLElement>('.tb-endpoint')) {
+    // Language and status tabs; the language choice is remembered.
+    const pick = (panel: HTMLElement, lang: string) => {
+      for (const b of panel.querySelectorAll<HTMLElement>('[data-lang]')) b.setAttribute('aria-selected', String(b.dataset.lang === lang));
+      for (const p of panel.querySelectorAll<HTMLElement>('[data-pane]')) p.hidden = p.dataset.pane !== lang;
+    };
+    const panels = [...ep.querySelectorAll<HTMLElement>('[data-tabs]')];
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem('tb-lang');
+    } catch {}
+    if (saved && panels[0]?.querySelector(`[data-pane="${saved}"]`)) pick(panels[0], saved);
+    for (const panel of panels) {
+      panel.addEventListener('click', async (e) => {
+        const t = e.target as HTMLElement;
+        if (t.dataset.lang) {
+          pick(panel, t.dataset.lang);
+          if (panel === panels[0]) try { localStorage.setItem('tb-lang', t.dataset.lang); } catch {}
+        }
+        if (t.hasAttribute('data-copy-panel')) {
+          const pane = panel.querySelector<HTMLElement>('[data-pane]:not([hidden]) pre');
+          await navigator.clipboard.writeText(pane?.innerText ?? '');
+          t.textContent = 'Copied';
+          setTimeout(() => (t.textContent = 'Copy'), 1500);
+        }
+      });
+    }
+
+    // Try it.
+    const dialog = ep.querySelector<HTMLDialogElement>('[data-try-dialog]')!;
+    const op = JSON.parse(dialog.dataset.op!);
+    const form = dialog.querySelector('form')!;
+    const keyInput = form.querySelector<HTMLInputElement>('input[name=key]');
+    try {
+      if (keyInput) keyInput.value = sessionStorage.getItem('tb-key') ?? '';
+    } catch {}
+    ep.querySelector('[data-try]')!.addEventListener('click', () => dialog.showModal());
+    const status = form.querySelector<HTMLElement>('[data-status]')!;
+    const out = form.querySelector<HTMLElement>('[data-out]')!;
+    form.querySelector('[data-send]')!.addEventListener('click', async () => {
+      if (!form.reportValidity()) return;
+      const data = new FormData(form);
+      let path = op.path as string;
+      for (const n of op.pathParams as string[]) path = path.replace(`{${n}}`, encodeURIComponent(String(data.get(`path:${n}`) ?? '')));
+      const q = new URLSearchParams();
+      for (const p of op.queryParams as { name: string }[]) {
+        const v = String(data.get(`query:${p.name}`) ?? '');
+        if (v) q.set(p.name, v);
+      }
+      const headers: Record<string, string> = {};
+      const key = keyInput?.value.trim();
+      if (key) {
+        headers.authorization = `Bearer ${key}`;
+        try { sessionStorage.setItem('tb-key', key); } catch {}
+      }
+      let body: BodyInit | undefined;
+      if (op.bodyType === 'application/json') {
+        const text = String(data.get('body') ?? '');
+        try {
+          JSON.parse(text || '{}');
+        } catch {
+          status.textContent = 'The body is not valid JSON.';
+          return;
+        }
+        body = text || '{}';
+        headers['content-type'] = 'application/json';
+      } else if (op.bodyType) {
+        const f = data.get('file');
+        body = f instanceof File ? f : '';
+        headers['content-type'] = op.bodyType;
+      }
+      const url = String(data.get('base') ?? op.base).replace(/\/$/, '') + path + (q.size ? `?${q}` : '');
+      status.textContent = 'Sending…';
+      out.hidden = true;
+      const t0 = performance.now();
+      try {
+        const res = await fetch(url, { method: op.method, headers, body });
+        const ms = Math.round(performance.now() - t0);
+        const ctype = res.headers.get('content-type') ?? '';
+        let text = ctype.includes('json') || ctype.startsWith('text/') ? await res.text() : `<${ctype || 'binary'}, ${(await res.arrayBuffer()).byteLength} bytes>`;
+        try {
+          text = JSON.stringify(JSON.parse(text), null, 2);
+        } catch {}
+        status.textContent = `${res.status} ${res.statusText} · ${ms} ms`;
+        out.textContent = text.slice(0, 100_000) || '(empty)';
+        out.hidden = false;
+      } catch {
+        status.textContent = 'The request failed: check the API URL, or your network.';
+      }
+    });
+  }
+</script>
+
+<style>
+  .tb-endpoint {
+    display: grid;
+    gap: 2.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 1.5rem;
+  }
+  @media (min-width: 72rem) {
+    .tb-endpoint {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+    }
+    .tb-ep-side {
+      position: sticky;
+      top: calc(var(--sl-nav-height) + 1.5rem);
+      align-self: start;
+      max-height: calc(100vh - var(--sl-nav-height) - 3rem);
+      overflow: auto;
+    }
+  }
+  .tb-ep-main :global(h2) {
+    font-size: 1.125rem;
+    margin-top: 2rem !important;
+    margin-bottom: 0.5rem;
+  }
+  .tb-ep-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.4rem 0.4rem 0.6rem;
+    border: 1px solid var(--tb-line);
+    border-radius: 0.8rem;
+    background: var(--tb-surface);
+  }
+  .tb-ep-bar .tb-method {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.45rem;
+  }
+  .tb-ep-path {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    background: none !important;
+    border: 0 !important;
+    font-size: 0.875rem !important;
+    color: var(--sl-color-white);
+  }
+  .tb-ep-slash {
+    color: var(--sl-color-gray-4);
+    margin-inline: 0.1rem;
+  }
+  .tb-ep-param {
+    color: var(--sl-color-accent-high);
+    background: var(--tb-accent-soft);
+    border-radius: 0.3rem;
+    padding: 0 0.2rem;
+  }
+  :global([data-theme='light']) .tb-ep-param {
+    color: var(--sl-color-accent);
+  }
+  .tb-ep-try {
+    flex: none;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    color: #fff;
+    background: var(--sl-color-accent);
+    border: 0;
+    border-radius: 0.55rem;
+    padding: 0.45rem 0.85rem;
+    cursor: pointer;
+  }
+  .tb-ep-try:hover {
+    background: var(--tb-accent-strong);
+  }
+  .tb-ep-ctype {
+    font-family: var(--sl-font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+    margin-inline-start: 0.4rem;
+  }
+  .tb-ep-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin: 0.75rem 0 0.25rem;
+    font-size: 0.9rem;
+  }
+  .tb-status {
+    font-family: var(--sl-font-mono);
+    font-weight: 700;
+    font-size: 0.8125rem;
+  }
+  .tb-status.s2 {
+    color: var(--tb-get);
+  }
+  .tb-status.s4,
+  .tb-status.s5 {
+    color: var(--tb-delete);
+  }
+  .tb-panel {
+    border: 1px solid var(--tb-line);
+    border-radius: 0.875rem;
+    background: var(--tb-surface);
+    overflow: hidden;
+  }
+  .tb-panel + .tb-panel {
+    margin-top: 1rem;
+  }
+  .tb-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--tb-line);
+    font-size: 0.8125rem;
+  }
+  .tb-panel-title {
+    font-weight: 600;
+    color: var(--sl-color-white);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .tb-panel-tabs {
+    display: flex;
+    gap: 0.15rem;
+    margin-inline-start: auto;
+  }
+  .tb-panel-head > .tb-panel-tabs:first-child {
+    margin-inline-start: 0;
+  }
+  .tb-panel-tabs button,
+  .tb-panel-copy {
+    font: inherit;
+    font-size: 0.75rem;
+    background: none;
+    border: 0;
+    color: var(--sl-color-gray-3);
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.4rem;
+    cursor: pointer;
+  }
+  .tb-panel-tabs button[aria-selected='true'] {
+    color: var(--sl-color-white);
+    background: var(--tb-tab-active);
+  }
+  .tb-panel-copy:hover,
+  .tb-panel-tabs button:hover {
+    color: var(--sl-color-white);
+  }
+  .tb-panel-body :global(.expressive-code) {
+    margin: 0;
+  }
+  .tb-panel-body :global(.expressive-code pre) {
+    border: 0 !important;
+    border-radius: 0 !important;
+    max-height: 26rem;
+  }
+  .tb-panel-empty {
+    padding: 0.75rem;
+    margin: 0;
+    color: var(--sl-color-gray-3);
+    font-size: 0.875rem;
+  }
+  dialog.tb-try {
+    margin: auto;
+    inset: 0;
+    width: min(40rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 4rem);
+    border: 1px solid var(--tb-line);
+    border-radius: 1rem;
+    background: var(--sl-color-black);
+    color: var(--sl-color-gray-1);
+    padding: 0;
+  }
+  dialog.tb-try::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+  .tb-try-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1.1rem 1.25rem 1.25rem;
+  }
+  .tb-try-form header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .tb-try-form header code {
+    flex: 1;
+    color: var(--sl-color-white);
+  }
+  .tb-try-x {
+    background: none;
+    border: 0;
+    color: var(--sl-color-gray-3);
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .tb-try-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+  .tb-try-form .opt,
+  .tb-try-form small {
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+  }
+  .tb-try-form :is(input, textarea) {
+    font: inherit;
+    font-family: var(--sl-font-mono);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--sl-color-white);
+    background: var(--tb-surface);
+    border: 1px solid var(--tb-line);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.6rem;
+  }
+  .tb-try-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.8125rem;
+  }
+  .tb-try-out {
+    margin: 0;
+    max-height: 18rem;
+    overflow: auto;
+    font-size: 0.75rem;
+    background: var(--tb-surface);
+    border: 1px solid var(--tb-line);
+    border-radius: 0.6rem;
+    padding: 0.75rem;
+  }
+</style>

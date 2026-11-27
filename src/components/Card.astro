@@ -1,0 +1,54 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import type { ComponentProps } from 'astro/types';
+
+interface Props {
+  title: string;
+  href?: string;
+  icon?: ComponentProps<typeof Icon>['name'];
+}
+const { title, href, icon } = Astro.props;
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag class:list={['tb-card', { 'is-link': !!href }]} href={href}>
+  {icon && <span class="tb-card-icon"><Icon name={icon} size="1.25rem" /></span>}
+  <span class="tb-card-title">{title}</span>
+  <span class="tb-card-body"><slot /></span>
+</Tag>
+
+<style>
+  .tb-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1.1rem 1.15rem;
+    border: 1px solid var(--tb-line);
+    border-radius: 0.875rem;
+    background: var(--tb-surface);
+    text-decoration: none !important;
+    color: inherit;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .tb-card.is-link:hover {
+    border-color: var(--sl-color-accent);
+  }
+  .tb-card-icon {
+    display: inline-flex;
+    color: var(--sl-color-accent);
+    margin-bottom: 0.35rem;
+  }
+  .tb-card-title {
+    font-weight: 650;
+    color: var(--sl-color-white);
+    font-size: 0.9875rem;
+  }
+  .tb-card-body {
+    color: var(--sl-color-gray-2);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .tb-card-body :global(p) {
+    margin: 0;
+  }
+</style>

@@ -1,0 +1,16 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Endpoint from '../../components/api/Endpoint.astro';
+import { operations } from '../../lib/openapi.mjs';
+
+export function getStaticPaths() {
+  return operations().map((op) => ({ params: { slug: op.slug }, props: { op } }));
+}
+
+const { op } = Astro.props;
+const lead = (op.description || '').split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim();
+---
+
+<StarlightPage frontmatter={{ title: op.summary, description: lead || undefined, tableOfContents: false, pagefind: true }}>
+  <Endpoint op={op} />
+</StarlightPage>

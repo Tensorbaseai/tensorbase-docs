@@ -25,6 +25,7 @@ export const GROUPS = [
   { tag: 'storage', label: 'Volumes and secrets', slug: 'storage' },
   { tag: 'images', label: 'Images', slug: 'images' },
   { tag: 'observability', label: 'Logs, usage and health', slug: 'observability' },
+  { tag: 'webhooks', label: 'Webhooks', slug: 'webhooks' },
 ];
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];

@@ -42,6 +42,14 @@ tb volume mkdir VOLUME PATH
 
 tb secrets [set NAME VALUE|- | rm NAME]    workspace secrets (- reads the value from stdin)
 tb keys [create NAME [--role R] | rm KEY]  workspace API keys
+tb webhook                                 list webhooks (admins)
+tb webhook create URL [--events task.*,…] [--description TEXT]   add one; prints the signing secret once
+tb webhook update ID [--url URL] [--events …] [--enable | --disable]
+tb webhook test ID | rm ID | rotate-secret ID
+tb webhook deliveries [ID] [--status failed] [--callbacks] [--task tsk_…]
+tb webhook retry DELIVERY                  deliver an event again
+tb webhook events                          event types you can subscribe to
+tb webhook callback-secret [--rotate]      the secret that signs task callbacks
 tb sandbox [create [IMAGE] | exec ID CMD | rm ID]
 tb desktop [create [NAME] | rm ID]
 tb usage                                   this month's usage

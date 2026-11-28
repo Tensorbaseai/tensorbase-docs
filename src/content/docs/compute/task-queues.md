@@ -34,6 +34,13 @@ queue depth rather than on calls in flight.
   time ends as `timed_out`.
 - Results are kept with the task: read them later with `GET /v1/tasks/{task}`.
 
+## Get told when a task finishes
+
+Set `callback_url` on the task queue (`@app.task_queue(callback_url="https://…")`) or per task
+(`browse.spawn_with_callback("https://…", url)`), and Tensorbase POSTs the finished task to it,
+signed. Workspace [webhooks](/operate/webhooks/) can also receive every `task.*` event. See
+[Webhooks and task callbacks](/operate/webhooks/) for the payload and how to verify it.
+
 ## Over HTTP
 
 ```sh

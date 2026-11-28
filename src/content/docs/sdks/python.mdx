@@ -77,3 +77,16 @@ Mount volumes with `volumes=[tb.Volume("name", "/path")]`, or a mapping
 | `tb.RemoteError` | Your function raised: `.type` and `.traceback`; `str(e)` is the type and message |
 
 Source: [github.com/Tensorbaseai/tensorbase-python](https://github.com/Tensorbaseai/tensorbase-python).
+
+## Webhooks
+
+Verify a webhook or task callback delivery over the raw request body:
+
+```python
+from tensorbase import webhooks
+
+event = webhooks.verify(SECRET, request.headers, raw_body)   # raises webhooks.WebhookVerificationError
+```
+
+`fn.spawn_with_callback(url, *args)` queues a task whose result is POSTed to `url`, and
+`callback_url=` on a decorator sets the default. See [Webhooks and task callbacks](/operate/webhooks/).

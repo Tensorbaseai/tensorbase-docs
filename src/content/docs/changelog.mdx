@@ -4,6 +4,18 @@ description: What changed in Tensorbase, newest first.
 tableOfContents: false
 ---
 
+## November 28, 2026
+
+**Webhooks.** Subscribe an HTTPS endpoint to workspace events (tasks, deployments, images,
+sandboxes, desktops and billing), or set `callback_url` to get one task's result when it
+finishes. Deliveries are signed with Standard Webhooks signatures and retried for about 28 hours.
+Manage them in the console (**Webhooks**), with `tb webhook`, or over the
+[API](/api-reference/webhooks/list-webhooks/); verify them with `tensorbase.webhooks.verify` or
+`verifyWebhook` in JavaScript. See [Webhooks and task callbacks](/operate/webhooks/).
+
+**Audit log** pages through the whole history, and its search and person filter cover every
+event, not only the newest 50. The API takes `actor` and `q` filters.
+
 ## November 27, 2026
 
 **Durable volumes.** Volumes no longer live on one server. Their files are stored centrally and

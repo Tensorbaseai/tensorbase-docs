@@ -84,3 +84,17 @@ Failed calls throw `TensorbaseError` (with `status` and `code`), or `RemoteError
 exception raised inside your function.
 
 Source: [github.com/Tensorbaseai/tensorbase-js](https://github.com/Tensorbaseai/tensorbase-js).
+
+## Webhooks
+
+`verifyWebhook` checks a webhook or task callback delivery with Web Crypto, so it runs in Node 20+,
+edge workers and browsers:
+
+```ts
+import { verifyWebhook, WebhookVerificationError } from "@tensorbase/sdk";
+
+const event = await verifyWebhook(SECRET, request.headers, await request.text());
+```
+
+`fn.spawnWithCallback(url, ...args)` queues a task whose result is POSTed to `url`. See
+[Webhooks and task callbacks](/operate/webhooks/).

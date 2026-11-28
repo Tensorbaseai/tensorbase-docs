@@ -58,6 +58,7 @@ const walk = (node) => {
 };
 walk(spec.paths);
 walk(spec.components.parameters);
+walk(spec.webhooks); // the OpenAPI 3.1 webhooks section: the body Tensorbase sends
 for (const name of Object.keys(spec.components.schemas)) if (!used.has(name)) delete spec.components.schemas[name];
 
 const out = YAML.stringify(spec, { lineWidth: 0 });

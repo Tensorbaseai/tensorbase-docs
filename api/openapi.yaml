@@ -8,11 +8,18 @@ info:
 
     - Auth: `Authorization: Bearer tbk_…` (workspace API key) or a TensorId access token (console).
     - Errors: `{"error": {"code": "NOT_FOUND", "status": 404, "message": "…"}}` (Google canonical codes).
+    - Billing: work that costs money (creating, waking or resuming machines, invocations and requests to
+      deployments) gets **402** `RESOURCE_EXHAUSTED` when the workspace's balance is used up or it reached
+      its monthly spend cap. `Workspace.billing` shows the state in advance.
     - IDs are prefixed: wsp_ app_ dep_ ver_ img_ vol_ sec_ key_ tsk_ inv_ sbx_ dsk_ ctr_ pool_ node_.
     - Lists are cursor-paged: `?limit=&cursor=` → `{"items": [...], "next_cursor": "…"|null}`.
     - Slow changes accept `?wait_seconds=N` (max 60) and return the resource in its state at that time.
     - `Idempotency-Key` header makes POSTs that create resources safe to retry.
     - Timestamps are RFC 3339 strings. Sizes are MiB, CPU is millicores (1000 = 1 vCPU).
+    - Webhooks: workspace events (tasks, deployments, images, sandboxes, desktops, billing) are POSTed to
+      the workspace's webhooks, and a finished task to its `callback_url`. Every delivery is signed with
+      the Standard Webhooks scheme (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64
+      HMAC-SHA256 of "id.timestamp.body">`) and retried for about 28 hours; see `WebhookEvent`.
 servers:
   - url: https://gateway.tensorbase.ai
   - url: http://localhost:8850
@@ -29,6 +36,7 @@ tags:
   - name: storage
   - name: images
   - name: observability
+  - name: webhooks
 paths:
   /v1/me:
     get:
@@ -1758,6 +1766,63 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Usage"
+  /v1/workspaces/{workspace}/billing/checkout:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      tags:
+        - observability
+      operationId: createCheckout
+      summary: Add funds
+      description: Starts a Stripe Checkout payment that adds `amount` USD to the prepaid balance paying for the workspace (its billing account, shared with the other Tensor apps). Send the payer to `url`; Stripe returns them to the console's Usage page with `?topup=success` or `?topup=cancelled`. The balance goes up once the payment is confirmed, usually within seconds. Workspace admins only. 503 while payments are not set up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - amount
+              properties:
+                amount:
+                  type: number
+                  minimum: 5
+                  maximum: 1000
+                  example: 25
+                  description: USD, at most two decimals
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Topup"
+  /v1/workspaces/{workspace}/billing/topups:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - observability
+      operationId: listTopups
+      summary: List payments
+      description: Payments into the balance paying for the workspace, newest first. `enabled` is false while adding funds is not available. Workspace admins only.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - enabled
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Topup"
+                  enabled:
+                    type: boolean
   /v1/health:
     get:
       tags:
@@ -1813,6 +1878,32 @@ paths:
         - observability
       operationId: listAudit
       summary: List audit events
+      description: Newest first, cursor-paged. Workspace admins only.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+          description: "`next_cursor` of the previous page"
+        - name: actor
+          in: query
+          schema:
+            type: string
+          description: "Exact actor: an email, `key:<api key id>` or `system`"
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+          description: Case-insensitive text in the action
+          resource or actor: null
       responses:
         "200":
           description: OK
@@ -1829,6 +1920,344 @@ paths:
                     type:
                       - string
                       - "null"
+  /v1/workspaces/{workspace}/audit/actors:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - observability
+      operationId: listAuditActors
+      summary: List audit actors
+      description: Everyone who appears in the workspace's audit log (at most 500), for filters. Workspace admins only.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: string
+  /v1/webhook-event-types:
+    get:
+      tags:
+        - webhooks
+      operationId: listWebhookEventTypes
+      summary: List webhook event types
+      security: []
+      description: Every event type a webhook can subscribe to.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WebhookEventType"
+  /v1/workspaces/{workspace}/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - webhooks
+      operationId: listWebhooks
+      summary: List webhooks
+      description: Workspace admins only.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Webhook"
+                  next_cursor:
+                    type:
+                      - string
+                      - "null"
+    post:
+      tags:
+        - webhooks
+      operationId: createWebhook
+      summary: Create a webhook
+      description: "Subscribes an HTTPS URL to the workspace's events. The URL must be public: private, loopback and link-local addresses are refused, also after DNS resolution. At most 20 webhooks per workspace. Workspace admins only."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookCreate"
+      responses:
+        "201":
+          description: The signing secret is returned once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Webhook"
+                  - type: object
+                    required:
+                      - secret
+                    properties:
+                      secret:
+                        type: string
+                        example: whsec_…
+  /v1/webhooks/{webhook}:
+    parameters:
+      - $ref: "#/components/parameters/webhook"
+    get:
+      tags:
+        - webhooks
+      operationId: getWebhook
+      summary: Get a webhook
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+    patch:
+      tags:
+        - webhooks
+      operationId: updateWebhook
+      summary: Update a webhook
+      description: Changes apply to pending retries too. Setting `enabled` clears `disabled_reason`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+    delete:
+      tags:
+        - webhooks
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      description: Pending deliveries to it are dropped.
+      responses:
+        "204":
+          description: Deleted
+  /v1/webhooks/{webhook}:test:
+    parameters:
+      - $ref: "#/components/parameters/webhook"
+    post:
+      tags:
+        - webhooks
+      operationId: testWebhook
+      summary: Send a test event
+      description: Sends a `webhook.test` event to this webhook now and returns the finished attempt. Test events are not retried.
+      responses:
+        "200":
+          description: The attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+  /v1/webhooks/{webhook}:rotate-secret:
+    parameters:
+      - $ref: "#/components/parameters/webhook"
+    post:
+      tags:
+        - webhooks
+      operationId: rotateWebhookSecret
+      summary: Rotate a webhook's signing secret
+      description: Returns the new secret once. For 24 hours deliveries carry two signatures (new and previous secret), so receivers can switch without dropping events.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Webhook"
+                  - type: object
+                    required:
+                      - secret
+                    properties:
+                      secret:
+                        type: string
+  /v1/workspaces/{workspace}/webhook-deliveries:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - webhooks
+      operationId: listWebhookDeliveries
+      summary: List webhook deliveries
+      description: Deliveries to webhooks and task callback URLs, newest first, kept for 30 days. Workspace admins only.
+      parameters:
+        - name: webhook_id
+          in: query
+          schema:
+            type: string
+        - name: task_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/WebhookDeliveryStatus"
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum:
+              - all
+              - callback
+            default: all
+          description: "`callback` lists task callback deliveries only"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WebhookDelivery"
+                  next_cursor:
+                    type:
+                      - string
+                      - "null"
+  /v1/webhook-deliveries/{delivery}:
+    parameters:
+      - name: delivery
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - webhooks
+      operationId: getWebhookDelivery
+      summary: Get a webhook delivery
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+  /v1/webhook-deliveries/{delivery}:retry:
+    parameters:
+      - name: delivery
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - webhooks
+      operationId: retryWebhookDelivery
+      summary: Redeliver an event
+      description: Queues the event of a finished delivery again, as a new delivery to the same webhook or callback URL. The event keeps its id (`webhook-id`), so receivers that already handled it can skip it. 409 while the delivery is still being retried.
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+  /v1/workspaces/{workspace}/callback-secret:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - webhooks
+      operationId: getCallbackSecret
+      summary: Get the task callback secret
+      description: The secret that signs task callbacks (`callback_url`), created on first use. Developers and up.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallbackSecret"
+  /v1/workspaces/{workspace}/callback-secret:rotate:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      tags:
+        - webhooks
+      operationId: rotateCallbackSecret
+      summary: Rotate the task callback secret
+      description: The previous secret keeps signing (as a second signature) for 24 hours. Workspace admins only.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallbackSecret"
+webhooks:
+  event:
+    post:
+      tags:
+        - webhooks
+      operationId: receiveWebhookEvent
+      summary: An event delivered to your webhook or task callback URL
+      security: []
+      parameters:
+        - name: webhook-id
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: webhook-timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: webhook-signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEvent"
+      responses:
+        "200":
+          description: Received (any 2xx)
 components:
   securitySchemes:
     bearer:
@@ -1873,6 +2302,13 @@ components:
       description: vol_ id (or the volume name with a workspace API key)
       schema:
         type: string
+    webhook:
+      name: webhook
+      in: path
+      required: true
+      description: whk_ id
+      schema:
+        type: string
     wait_seconds:
       name: wait_seconds
       in: query
@@ -1902,11 +2338,20 @@ components:
           type: string
         admin:
           type: boolean
+        balance:
+          type:
+            - number
+            - "null"
+          description: Prepaid balance in `currency`, shared with the other Tensor apps (null when unknown). Unsettled usage is already subtracted.
+        currency:
+          type: string
+          example: USD
         credits_balance:
           type:
             - number
             - "null"
-          description: TensorId credits (null when unknown)
+          deprecated: true
+          description: "TensorId credits (null when unknown). Deprecated: use `balance`."
         workspaces:
           type: array
           items:
@@ -1929,9 +2374,27 @@ components:
           $ref: "#/components/schemas/Role"
         limits:
           $ref: "#/components/schemas/Limits"
+        billing:
+          $ref: "#/components/schemas/WorkspaceBilling"
         created_at:
           type: string
           format: date-time
+    WorkspaceBilling:
+      type: object
+      required:
+        - status
+        - enforced
+      description: Whether the workspace can start paid work. When `enforced` and `status` is not `ok`, new work gets 402 and running machines are suspended after a grace period.
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - no_balance
+            - spend_cap
+          description: "`no_balance`: the billing account has no balance left; `spend_cap`: the workspace reached `limits.monthly_spend_cap` this month (UTC)"
+        enforced:
+          type: boolean
     WorkspaceList:
       type: object
       properties:
@@ -2161,6 +2624,10 @@ components:
           items:
             type: string
           description: "edge_worker: workerd compatibility flags (default nodejs_compat)"
+        callback_url:
+          type: string
+          format: uri
+          description: "function, task_queue and schedule: receives a signed POST (a `WebhookEvent` of type task.*) when each task finishes. A task can override it"
     DeploymentCreate:
       allOf:
         - $ref: "#/components/schemas/DeploymentSpec"
@@ -2183,6 +2650,9 @@ components:
             type: string
         timeout_seconds:
           type: integer
+        callback_url:
+          type: string
+          description: Empty string removes it
     DeploymentStatus:
       type: string
       enum:
@@ -2310,6 +2780,10 @@ components:
           description: For payloads over 6 MiB
         timeout_seconds:
           type: integer
+        callback_url:
+          type: string
+          format: uri
+          description: "Tasks only: receives a signed POST (a `WebhookEvent` of type task.*) when the task finishes, instead of the deployment's callback_url. Signed with the workspace callback secret"
     Invocation:
       type: object
       properties:
@@ -2384,6 +2858,10 @@ components:
             - string
             - "null"
           format: date-time
+        callback_url:
+          type:
+            - string
+            - "null"
     MachineStatus:
       type: string
       enum:
@@ -3015,6 +3493,270 @@ components:
                   - gb
               cost:
                 type: number
+    WebhookEventType:
+      type: object
+      required:
+        - type
+        - description
+      properties:
+        type:
+          type: string
+          example: task.succeeded
+        description:
+          type: string
+    WebhookCreate:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          format: uri
+          example: https://example.com/tensorbase/webhook
+        description:
+          type: string
+          maxLength: 500
+        event_types:
+          type: array
+          items:
+            type: string
+          description: Event types (task.succeeded), prefixes (task.*) or *. Empty means every event
+          example:
+            - task.*
+            - deployment.failed
+    WebhookUpdate:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        description:
+          type: string
+          maxLength: 500
+        event_types:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+    Webhook:
+      type: object
+      required:
+        - id
+        - workspace_id
+        - url
+        - event_types
+        - enabled
+      properties:
+        id:
+          type: string
+          example: whk_…
+        workspace_id:
+          type: string
+        url:
+          type: string
+        description:
+          type: string
+        event_types:
+          type: array
+          items:
+            type: string
+          description: Empty means every event
+        enabled:
+          type: boolean
+        disabled_reason:
+          type:
+            - string
+            - "null"
+          description: "Set when Tensorbase disabled the webhook: the endpoint answered 410 Gone, or deliveries failed for 5 days"
+        last_success_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        last_failure_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    WebhookDeliveryStatus:
+      type: string
+      enum:
+        - pending
+        - succeeded
+        - failed
+    WebhookDelivery:
+      type: object
+      required:
+        - id
+        - event_id
+        - event_type
+        - url
+        - status
+        - attempts
+      properties:
+        id:
+          type: string
+          example: whd_…
+        workspace_id:
+          type: string
+        event_id:
+          type: string
+          example: evt_…
+        event_type:
+          type: string
+        webhook_id:
+          type:
+            - string
+            - "null"
+          description: Null for a task callback
+        task_id:
+          type:
+            - string
+            - "null"
+        url:
+          type: string
+        status:
+          $ref: "#/components/schemas/WebhookDeliveryStatus"
+        attempts:
+          type: integer
+        next_attempt_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: When the next retry runs (pending only)
+        last_attempt_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        last_status_code:
+          type:
+            - integer
+            - "null"
+        last_error:
+          type:
+            - string
+            - "null"
+        last_response:
+          type:
+            - string
+            - "null"
+          description: First KiB of the last response body
+        created_at:
+          type: string
+          format: date-time
+    WebhookEvent:
+      type: object
+      description: |
+        The JSON body of every webhook and task callback delivery. Headers:
+
+        - `webhook-id`: the event id (stable across retries and redeliveries; deduplicate on it)
+        - `webhook-timestamp`: Unix seconds of this attempt
+        - `webhook-signature`: `v1,<base64 HMAC-SHA256 of "<webhook-id>.<webhook-timestamp>.<body>">`, keyed with the
+          base64-decoded part of the secret after `whsec_`. Several space-separated signatures during a secret rotation.
+        - `Tensorbase-Event-Type`, `Tensorbase-Delivery-Id`, `Tensorbase-Delivery-Attempt`
+
+        Verify the signature over the raw body and reject timestamps more than 5 minutes old. Answer 2xx within
+        15 seconds. Other answers, timeouts and redirects (not followed) are retried after 5 s, 5 min, 30 min,
+        2 h, 5 h, 10 h and 10 h; 410 Gone stops retries and disables the webhook. Delivery is at least once and
+        not ordered.
+      required:
+        - id
+        - type
+        - workspace_id
+        - created_at
+        - data
+      properties:
+        id:
+          type: string
+          example: evt_…
+        type:
+          type: string
+          example: task.succeeded
+        workspace_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        data:
+          type: object
+          description: 'The resource as the API shows it (Task, Deployment, Image, Sandbox, Desktop), without `env`. Task results over 64 KiB are left out (`result_truncated: true`); data over 256 KiB becomes `{"id", "truncated": true}`. Fetch the resource for the rest'
+    CallbackSecret:
+      type: object
+      required:
+        - secret
+      properties:
+        secret:
+          type: string
+          example: whsec_…
+        rotated_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    Topup:
+      type: object
+      required:
+        - id
+        - amount
+        - currency
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          example: top_3f9c2a
+        amount:
+          type: number
+          example: 25
+        currency:
+          type: string
+          example: USD
+        status:
+          type: string
+          enum:
+            - pending
+            - paid
+            - refunded
+            - expired
+            - failed
+            - review
+          description: "`review`: the paid amount did not match and support has to look at it"
+        refunded_amount:
+          type: number
+        requested_by:
+          type:
+            - string
+            - "null"
+          description: Email of whoever started the payment
+        source:
+          type: string
+          description: The Tensor app the payment was started from, e.g. tensorbase
+        created_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        url:
+          type: string
+          description: Stripe Checkout page (only when just created)
+        expires_at:
+          type: string
+          format: date-time
+          description: When the Checkout page stops accepting the payment (only when just created)
     Price:
       type: object
       properties:

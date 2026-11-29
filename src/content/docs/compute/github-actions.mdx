@@ -45,11 +45,9 @@ jobs:
 | `runs-on` | vCPU | Memory | Disk |
 | --- | --- | --- | --- |
 | `tensorbase-2vcpu-ubuntu-2404` | 2 | 8 GiB | 50 GiB |
-| `tensorbase-4vcpu-ubuntu-2404` | 4 | 16 GiB | 50 GiB |
-| `tensorbase-8vcpu-ubuntu-2404` | 8 | 32 GiB | 50 GiB |
-| `tensorbase-16vcpu-ubuntu-2404` | 16 | 64 GiB | 50 GiB |
+| `tensorbase-4vcpu-ubuntu-2404` | 4 | 8 GiB | 50 GiB |
 
-The `-ubuntu-2404` suffix is optional (`tensorbase-8vcpu` works), and plain `tensorbase` is the
+The `-ubuntu-2404` suffix is optional (`tensorbase-4vcpu` works), and plain `tensorbase` is the
 2 vCPU size. Use a single Tensorbase label; other labels you add, such as `self-hosted`, are
 fine.
 
@@ -67,7 +65,7 @@ fine.
 ```yaml
 jobs:
   integration:
-    runs-on: tensorbase-8vcpu-ubuntu-2404
+    runs-on: tensorbase-4vcpu-ubuntu-2404
     services:
       postgres:
         image: postgres:17

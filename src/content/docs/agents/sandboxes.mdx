@@ -47,7 +47,7 @@ boots in about half a second once its image is cached on the server.
 
 <Param name="image" type="str" default="tensorbase/sandbox:python3.12">Any OCI image, or an `img_…` image you built.</Param>
 <Param name="cpu, memory, disk" type="float, int, int" default="1, 1024, 10240">vCPUs, MiB of memory, MiB of disk.</Param>
-<Param name="egress" type="str" default="open">`"open"`, `"allowlist"` (with `allow=[…]` hosts or CIDRs) or `"none"`.</Param>
+<Param name="egress, allow_list, block_network" type="str, list[str], bool" default="open">Outbound access: `allow_list=["pypi.org", "*.pythonhosted.org"]` allows only those, `block_network=True` blocks everything but DNS, `egress="none"` gives no network interface. See [Outbound traffic](/networking/egress/).</Param>
 <Param name="env, secrets" type="dict, list[str]">Environment variables and workspace [secrets](/compute/secrets/).</Param>
 <Param name="volumes" type="list[tb.Volume]">Workspace [volumes](/storage/volumes/) to mount, for example `[tb.Volume("datasets", "/data", read_only=True)]`.</Param>
 <Param name="idle_timeout" type="int" default="300">Pause after this many seconds without API calls; `0` never pauses.</Param>
@@ -77,42 +77,25 @@ For command results, input and file examples, see [Sandbox commands and files](/
 ## Networking
 
 ```python
-sbx = tb.Sandbox.create(
-    egress="allowlist",
-    allow=["pypi.org", "files.pythonhosted.org"],
-)
+sbx = tb.Sandbox.create(allow_list=["pypi.org", "*.pythonhosted.org"])
+sbx.update_network_permissions(block_network=True)     # at once, without a restart
+url = sbx.expose(3000)                                 # private HTTPS preview
 ```
 
-| `egress` | Outbound access |
+| Option | Outbound access |
 | --- | --- |
-| `"open"` (default) | Public IPv4 destinations |
-| `"allowlist"` | The IPv4 addresses or CIDRs in `allow` and addresses resolved from the listed names |
-| `"none"` | No network interface or outbound access |
+| default (`egress="open"`) | The public internet |
+| `allow_list=[…]` | DNS, and the host names (`api.example.com`, `*.example.com`; ports 80 and 443), IPv4 addresses and CIDRs listed |
+| `block_network=True` | DNS only; can be opened later |
+| `egress="none"` | No network interface at all |
 
-Private and special-purpose addresses, including cloud metadata, remain blocked in every mode.
-IPv6 is not available. An allowlist accepts up to 64 entries. Names are resolved to IPv4 addresses
-when the sandbox network is created; DNS changes are not followed automatically. A `*.` prefix
-is removed before lookup: it does not match subdomains. Allowing a name permits connections to its
-resolved IP addresses, including other services sharing those addresses. It does not filter HTTP
-hosts or URLs. Configured DNS resolvers can still receive DNS queries in allowlist mode.
+Private and special-purpose addresses, including cloud metadata, stay blocked in every mode. Host
+names are matched on the name a client asks for (the TLS server name or HTTP `Host`), so DNS changes
+are followed. Change the policy of a running or paused sandbox with
+`update_network_permissions` or `tb sandbox network`. See [Outbound traffic](/networking/egress/).
 
-If a name cannot be resolved when the network is created, setup fails. If a service changes IP
-addresses or uses additional hosts, update the allowlist and create a new sandbox. Package
-installers often need more than one host, as in the example above.
-
-### Preview ports
-
-```python
-url = sbx.expose(3000)  # private by default
-# curl -H "Authorization: Bearer $TB_API_KEY" "$URL"
-```
-
-The sandbox must have an HTTP server listening on the port. Private previews require a bearer
-credential with at least viewer access to the workspace. Tensorbase removes the authorization
-header before forwarding the request to your server. `sbx.expose(3000, public=True)` makes the
-port accessible without that credential; use your own application authentication if needed.
-A preview request wakes a paused sandbox. The preview relay is independent of outbound networking,
-so an exposed port can work even with `egress="none"`. A sandbox can expose up to 32 ports.
+Exposed ports, private tunnels (`tb sandbox forward ID 15432:5432`) and removing a port are on
+[Ports and tunnels](/networking/ports/). Inbound access works in every egress mode.
 
 ## Pause and resume
 

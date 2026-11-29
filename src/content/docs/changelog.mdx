@@ -4,6 +4,32 @@ description: What changed in Tensorbase, newest first.
 tableOfContents: false
 ---
 
+## November 29, 2026
+
+**Networking for every workload.** Functions, endpoints, task queues, schedules and services take an
+egress policy too, not only sandboxes and desktops. Allow lists accept host names and wildcards
+(`*.pythonhosted.org`), matched on the TLS server name or HTTP `Host` so DNS changes are followed,
+next to IPv4 addresses and CIDRs. `block_network=True` blocks everything but DNS, and
+`update_network_permissions` (or `tb sandbox network`) changes a running sandbox or desktop at once.
+Refused connections show in the logs. See [Outbound traffic](/networking/egress/).
+
+**Private tunnels and port management.** `tb sandbox forward ID 15432:5432` and
+`tb desktop forward` reach any port without publishing it; `sbx.unexpose(port)` removes a preview
+URL. See [Ports and tunnels](/networking/ports/).
+
+**Managed databases.** Postgres 17 and Redis 7 that start on the first connection and scale to zero
+when idle, or stay always on. Connect over TLS from anywhere, and from deployments with
+`${{db.NAME.DATABASE_URL}}`. `tb db`, `tb.Database` and new
+[API endpoints](/api-reference/databases/list-databases/). See [Databases](/storage/databases/).
+
+**S3 bucket mounts.** Mount an existing bucket, or a prefix of one, as a directory in functions,
+endpoints, task queues, schedules and services with `tb.CloudBucket`. See
+[S3 buckets](/storage/buckets/).
+
+**Examples:** [an API on managed Postgres](/examples/postgres-api/),
+[inference from an S3 bucket](/examples/bucket-inference/) and
+[a locked-down coding agent](/examples/locked-down-agent/).
+
 ## November 28, 2026
 
 **Webhooks.** Subscribe an HTTPS endpoint to workspace events (tasks, deployments, images,

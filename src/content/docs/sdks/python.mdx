@@ -34,18 +34,21 @@ The SDK reads its settings from `TB_API_KEY`, `TB_WORKSPACE` and `TB_API_URL`, o
 
 | Name | What |
 | --- | --- |
-| `tb.Sandbox.create(image, *, cpu, memory, disk, egress, allow, env, secrets, volumes, idle_timeout, ttl, from_snapshot, labels, wait=60)` | Create and wait up to `wait` seconds; check status if still starting |
+| `tb.Sandbox.create(image, *, cpu, memory, disk, egress, allow, allow_list, block_network, env, secrets, volumes, idle_timeout, ttl, from_snapshot, labels, wait=60)` | Create and wait up to `wait` seconds; check status if still starting |
 | `tb.Sandbox.get(id)`, `tb.Sandbox.list()` | Look up |
 | `sbx.exec(command, timeout=60, cwd, env, stdin)` | Returns `ExecResult(exit_code, stdout, stderr, …)` |
 | `sbx.files.read/read_text/write/list(path)` | Files inside the sandbox |
-| `sbx.expose(port, public=False)` | An HTTPS URL for a port |
+| `sbx.expose(port, public=False)` (also `expose_port`) | An HTTPS URL for a port |
+| `sbx.unexpose(port)`, `sbx.list_urls()` | Remove a URL; `{port: url}` |
+| `sbx.update_network_permissions(block_network=False, allow_list=None, egress=None)` | Change outbound access now; no arguments = open. See [Outbound traffic](/networking/egress/) |
 | `sbx.snapshot(name)`, `sbx.pause()`, `sbx.resume()`, `sbx.delete()` | Lifecycle; also a context manager |
 
 ## Desktops
 
 | Name | What |
 | --- | --- |
-| `tb.Desktop.create(name, *, look, cpu, memory, disk, width, height, egress, allow, env, secrets, volumes, idle_timeout, labels, wait=120)` | Create and wait up to `wait` seconds; check status if still starting |
+| `tb.Desktop.create(name, *, look, cpu, memory, disk, width, height, egress, allow, block_network, env, secrets, volumes, idle_timeout, labels, wait=120)` | Create and wait up to `wait` seconds; check status if still starting |
+| `desk.update_network_permissions(block_network=False, allow_list=None, egress=None)` | Change outbound access now |
 | `desk.act(actions, screenshot=False)` | [Computer use](/agents/computer-use/) |
 | `desk.screenshot(width=None)` | PNG bytes |
 | `desk.exec(command, …)` | Shell commands |
@@ -67,6 +70,34 @@ The SDK reads its settings from `TB_API_KEY`, `TB_WORKSPACE` and `TB_API_URL`, o
 
 Mount volumes with `volumes=[tb.Volume("name", "/path")]`, or a mapping
 `volumes={"/path": "name"}`, on functions, sandboxes and desktops. See [Volumes](/storage/volumes/).
+
+## S3 buckets
+
+| Name | What |
+| --- | --- |
+| `tb.CloudBucket(name, mount_path, config=None, *, prefix=None)` | An existing bucket to mount in `volumes=[…]` of a function, endpoint, task queue or schedule; `.mount_path` |
+| `tb.CloudBucketConfig(access_key, secret_key, endpoint, region, read_only=False, path_style=False)` | `access_key` and `secret_key` name workspace secrets |
+
+See [S3 buckets](/storage/buckets/).
+
+## Databases
+
+| Name | What |
+| --- | --- |
+| `tb.Database.create(name, *, engine="postgres", cpu, memory, always_on=False, idle_timeout, username, database, wait=60)` | Create Postgres or Redis and wait until it accepts connections |
+| `tb.Database.get(name)`, `tb.Database.list()` | Look up by name or `db_…` ID |
+| `db.env_ref`, `db.host`, `db.port`, `db.status` | `env_ref` is `${{db.NAME.DATABASE_URL}}` (or `REDIS_URL`) for `env={…}` |
+| `db.credentials()`, `db.url` | User, password and connection URL |
+| `db.start()`, `db.stop()`, `db.update(cpu, memory, always_on, idle_timeout)` | Lifecycle and size |
+| `db.rotate_password()`, `db.delete(delete_volume=False)` | New password; delete |
+
+See [Databases](/storage/databases/).
+
+## Deployment options for networking and storage
+
+`@app.function`, `@app.endpoint`, `@app.asgi`, `@app.task_queue` and `@app.schedule` also take
+`egress`, `allow` (or `allow_list`) and `block_network` ([Outbound traffic](/networking/egress/)),
+`tb.CloudBucket` mounts in `volumes`, and `${{db.NAME.…}}` references in `env`.
 
 ## Errors
 

@@ -18,8 +18,14 @@ dependencies. Every workload is isolated as if it were hostile.
 
 - Workloads reach the public internet only: never private networks, cloud metadata services,
   other tenants or the servers they run on.
-- Sandboxes and desktops can be limited further with `egress="allowlist"` or `"none"`.
-  Allowlists filter resolved IP addresses, not domain names or URLs; see [sandbox networking](/agents/sandboxes/#networking).
+- Any workload can be limited further to an allow list (host names, wildcards, IPv4 addresses and
+  CIDRs) or have no outbound traffic at all, and the policy can change while it runs. Host names are
+  checked on the TLS server name or HTTP `Host` and resolved by Tensorbase; see
+  [Outbound traffic](/networking/egress/).
+- Private tunnels to sandbox and desktop ports need the developer role, and nothing is published.
+- [Databases](/storage/databases/) accept only TLS, run without outbound network access, and every
+  read of their credentials is audited. [Bucket mounts](/storage/buckets/) keep their keys outside
+  the container.
 - Workload URLs live under `tensorbase.run`, a separate domain from `tensorbase.ai`, so a workload
   can never read your Tensorbase session.
 

@@ -40,6 +40,6 @@ can take longer on a cold start. If creation has not finished before the SDK's w
 
 - [Configure and manage sandboxes](/agents/sandboxes/), including resources and idle timeout.
 - [Run commands and work with files](/agents/sandbox-commands-files/).
-- [Control outbound access and expose a port](/agents/sandboxes/#networking).
+- [Control outbound access](/networking/egress/) and [expose a port](/networking/ports/).
 - [Save a snapshot](/agents/snapshots/) to reuse a prepared environment.
 - [Mount a volume](/storage/volumes/) for files that need to outlive a sandbox.

@@ -1,0 +1,141 @@
+---
+title: Outbound traffic
+description: Control what functions, endpoints, services, sandboxes and desktops can reach. Block everything, allow host names and wildcards, and change the rules while a workload runs.
+---
+
+import { Tabs, TabItem, Param } from '../../../components';
+
+Every workload has an egress policy. By default it reaches the public internet. You can allow
+only some destinations, or block outbound traffic entirely, on deployments, sandboxes and
+desktops alike.
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+import tensorbase as tb
+
+# A sandbox that can install packages and nothing else
+sbx = tb.Sandbox.create(allow_list=["pypi.org", "*.pythonhosted.org"])
+
+# A sandbox with no outbound traffic (but DNS) that you open later
+sbx = tb.Sandbox.create(block_network=True)
+sbx.update_network_permissions(allow_list=["api.github.com"])
+sbx.update_network_permissions()                       # the open internet
+
+# A function that may only call one API
+app = tb.App("billing")
+
+@app.function(allow=["api.stripe.com"])
+def charge(customer: str, cents: int): ...
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+tb sandbox create --allow pypi.org --allow '*.pythonhosted.org'
+tb sandbox create --block
+tb sandbox network sbx_3k9x0c2mq81zv7ad                    # show the policy
+tb sandbox network sbx_3k9x0c2mq81zv7ad --allow api.github.com
+tb sandbox network sbx_3k9x0c2mq81zv7ad --open
+tb desktop network dsk_8c2m0q1x9a7v3k5d --block
+```
+</TabItem>
+<TabItem label="HTTP">
+```sh
+curl -X PATCH https://gateway.tensorbase.ai/v1/sandboxes/sbx_3k9x0c2mq81zv7ad \
+  -H "Authorization: Bearer $TB_API_KEY" \
+  -d '{"egress": {"mode": "allowlist", "allow": ["pypi.org", "*.pythonhosted.org"]}}'
+```
+</TabItem>
+</Tabs>
+
+## Modes
+
+| Mode | Python | Outbound access |
+| --- | --- | --- |
+| `open` (default) | nothing, or `egress="open"` | The public internet |
+| `allowlist` | `allow_list=[…]`, `allow=[…]` | DNS and the destinations listed |
+| `allowlist` with no entries | `block_network=True` | DNS only; can be opened later |
+| `none` | `egress="none"` | Nothing. Sandboxes and desktops get no network interface at all |
+
+In every mode, private networks, loopback, link-local addresses (including cloud metadata
+services), other tenants and the server itself are unreachable, even when you list them. Workloads
+have no IPv6.
+
+Inbound traffic is separate: [exposed ports and tunnels](/networking/ports/) work in every mode,
+even `none`.
+
+## Allow-list entries
+
+<Param name="api.example.com" type="host name">That host, on ports 80 and 443.</Param>
+<Param name="*.example.com" type="wildcard">Every subdomain of `example.com` (not `example.com` itself), on ports 80 and 443.</Param>
+<Param name="203.0.113.7" type="IPv4 address">That address, on every port.</Param>
+<Param name="203.0.113.0/24" type="IPv4 CIDR">That range, on every port.</Param>
+
+A list holds up to 64 entries. Entries are case-insensitive; `https://` and a trailing `/` are
+ignored, but ports and paths are not allowed.
+
+**Host names are matched on the name the client asks for**, not on IP addresses: the TLS server
+name on port 443 and the HTTP `Host` header on port 80. Tensorbase resolves the name itself and
+connects to the result, so DNS changes and content delivery networks just work, and pointing a
+connection for an allowed name at another address gains nothing. Traffic stays end to end
+encrypted; nothing is decrypted.
+
+**Other ports need IP or CIDR entries.** A database at `db.example.com:5432`, SSH or SMTP is
+matched by address: list the server's IP address or range.
+
+A client that sends no server name (rare; some tools connect to bare IP addresses) is refused on
+port 443 unless its address is listed.
+
+## Change a policy while it runs
+
+`update_network_permissions` (`PATCH /v1/sandboxes/{id}`, `tb sandbox network`) replaces the
+policy without a restart. It applies at once to a running or paused sandbox or desktop:
+connections that go through the host-name filter are closed, and packets of other open
+connections are checked against the new rules.
+
+A sandbox or desktop created with `egress="none"` has no network interface, so it cannot be opened
+later (the API answers 409). Create it with `block_network=True` instead when you might need the
+network later.
+
+For deployments, set `egress` with `tb deploy` (from the decorator) or `PATCH
+/v1/deployments/{id}`. The containers are replaced with the new policy.
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+@app.endpoint(egress="none")                 # no outbound traffic at all
+def score(features: list[float]) -> float: ...
+
+@app.task_queue(block_network=True)          # DNS only
+def parse(blob: str): ...
+```
+</TabItem>
+<TabItem label="HTTP">
+```sh
+curl -X PATCH https://gateway.tensorbase.ai/v1/deployments/dep_9x2k4m1q7c0v8a3z \
+  -H "Authorization: Bearer $TB_API_KEY" \
+  -d '{"egress": {"mode": "allowlist", "allow": ["api.stripe.com"]}}'
+```
+</TabItem>
+</Tabs>
+
+Edge workers always have open egress: their `fetch()` reaches only the public internet.
+
+## See what was blocked
+
+Refused host-name connections are written to the workload's system log, at most once a minute per
+host:
+
+```sh
+tb logs sbx_3k9x0c2mq81zv7ad
+# … system  egress blocked: evil.example is not in the allow list
+```
+
+An HTTP request to a host that is not allowed gets `403 Forbidden` with the reason in the body; a
+TLS connection is closed.
+
+## Reach Tensorbase from a workload
+
+[Managed databases](/storage/databases/) and other deployments are on public host names, so
+workloads with open egress reach them like any client. With an allow list, add the host name for
+HTTPS endpoints (`my-api-acme.tensorbase.run`); databases use port 5432, so add their address.

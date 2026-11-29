@@ -1,0 +1,92 @@
+---
+title: Ports and tunnels
+description: Serve a sandbox port at an HTTPS URL, remove it again, or reach any port privately from your machine with a tunnel.
+---
+
+import { Tabs, TabItem } from '../../../components';
+
+A sandbox can serve a port at a preview URL, or you can reach any port of a sandbox or desktop
+privately through a tunnel, without publishing it. Both work whatever the
+[egress policy](/networking/egress/), even with `egress="none"`.
+
+## Preview URLs
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+sbx = tb.Sandbox.create()
+sbx.exec("nohup python -m http.server 3000 >/dev/null 2>&1 &")
+url = sbx.expose(3000)                   # https://sbx-3k9x0c2mq81zv7ad-3000.tensorbase.run
+public = sbx.expose(8080, public=True)   # no credential needed
+sbx.list_urls()                          # {3000: "https://…", 8080: "https://…"}
+sbx.unexpose(8080)
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+tb sandbox expose sbx_3k9x0c2mq81zv7ad 3000
+tb sandbox expose sbx_3k9x0c2mq81zv7ad 8080 --public
+tb sandbox ports sbx_3k9x0c2mq81zv7ad
+tb sandbox unexpose sbx_3k9x0c2mq81zv7ad 8080
+```
+</TabItem>
+<TabItem label="HTTP">
+```sh
+curl -X POST https://gateway.tensorbase.ai/v1/sandboxes/sbx_3k9x0c2mq81zv7ad/ports \
+  -H "Authorization: Bearer $TB_API_KEY" -d '{"port": 3000}'
+curl -X DELETE https://gateway.tensorbase.ai/v1/sandboxes/sbx_3k9x0c2mq81zv7ad/ports/3000 \
+  -H "Authorization: Bearer $TB_API_KEY"
+```
+</TabItem>
+</Tabs>
+
+Something must listen on that port inside the sandbox (on `127.0.0.1` or `0.0.0.0`); exposing a
+port does not start anything. Previews are HTTP and WebSocket only.
+
+- **Private** (default): requests need `Authorization: Bearer <API key>` of someone who can view
+  the workspace. Tensorbase removes the header before your app sees the request.
+- **Public**: anyone with the URL can call it. Add your own authentication if it needs one.
+
+A request wakes a paused sandbox. A sandbox can expose up to 32 ports. Removing a port only
+removes its URL; the app keeps running.
+
+## Private tunnels
+
+`tb sandbox forward` and `tb desktop forward` listen on your machine and carry each connection to
+a port inside the machine. Nothing is published, any TCP protocol works (Postgres, SSH, a debugger,
+a dev server), and only workspace members with the developer role can open one.
+
+```sh
+tb sandbox forward sbx_3k9x0c2mq81zv7ad 15432:5432    # 127.0.0.1:15432 → port 5432 in the sandbox
+psql "postgresql://postgres@127.0.0.1:15432/postgres"
+
+tb desktop forward dsk_8c2m0q1x9a7v3k5d 9222          # same port number locally
+```
+
+The tunnel wakes a paused sandbox or sleeping desktop, and traffic through it keeps the machine
+awake. Stop it with Ctrl-C.
+
+Programs can open the tunnel themselves: it is a WebSocket at
+`GET /v1/sandboxes/{id}/ports/{port}/connect` (or `/v1/desktops/…`) with subprotocol
+`tensorbase.tcp`, whose binary messages are the bytes of one TCP connection.
+
+```python
+# pip install websockets
+import asyncio, os, websockets
+
+async def main():
+    async with websockets.connect(
+        "wss://gateway.tensorbase.ai/v1/sandboxes/sbx_3k9x0c2mq81zv7ad/ports/6379/connect",
+        additional_headers={"Authorization": f"Bearer {os.environ['TB_API_KEY']}"},
+        subprotocols=["tensorbase.tcp"],
+    ) as ws:
+        await ws.send(b"PING\r\n")
+        print(await ws.recv())        # b"+PONG\r\n"
+
+asyncio.run(main())
+```
+
+## Deployments
+
+Endpoints, ASGI apps, services and edge workers get their own URL, `https://<name>-<workspace>.tensorbase.run`,
+and custom domains. See [Endpoints](/compute/endpoints/) and [Deployments](/compute/deployments/).

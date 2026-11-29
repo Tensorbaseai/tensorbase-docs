@@ -1,6 +1,6 @@
 ---
 title: tb CLI
-description: Every tb command. Deploy code, call it, follow logs, and manage volumes, secrets, keys, sandboxes and desktops.
+description: Every tb command. Deploy code, call it, follow logs, and manage volumes, databases, secrets, keys, sandboxes and desktops.
 ---
 
 ## Install
@@ -29,7 +29,7 @@ tb serve app.py[:function] | worker.js     dev deployment that redeploys on ever
 tb apps | tb deployments APP               list apps and deployments
 tb invoke DEPLOYMENT [JSON | ARGS…]        call a function (DEPLOYMENT = dep_… or app/name)
 tb run DEPLOYMENT [JSON | ARGS…]           enqueue a task and wait for its result
-tb logs RESOURCE [-f]                      logs of dep_…, app/name, ctr_…, tsk_…, img_…, sbx_…
+tb logs RESOURCE [-f]                      logs of dep_…, app/name, ctr_…, tsk_…, img_…, sbx_…, dsk_…, db_…
 tb stop|start|rm DEPLOYMENT                scale to zero and stop, start again, delete
 
 tb volume                                  list volumes
@@ -39,6 +39,15 @@ tb volume put VOLUME LOCAL [PATH]          upload a file or a directory
 tb volume get VOLUME PATH [LOCAL | -]      download a file or a directory (- = stdout)
 tb volume rm VOLUME PATH [-r]              delete a file, or a directory with -r
 tb volume mkdir VOLUME PATH
+
+tb db                                      list databases
+tb db create postgres|redis NAME [--cpu N] [--memory MiB] [--always-on] [--idle SECONDS] [--user U] [--database D]
+tb db get NAME | credentials NAME          status and host; user, password and URL
+tb db connect NAME                         open psql or redis-cli (installed locally)
+tb db start|stop NAME                      start now, or scale to zero now
+tb db scale NAME [--always-on | --serverless] [--cpu N] [--memory MiB] [--idle SECONDS]
+tb db rotate NAME                          new password; deployments using it restart
+tb db rm NAME [--delete-volume]            delete (the volume db-NAME is kept unless asked)
 
 tb secrets [set NAME VALUE|- | rm NAME]    workspace secrets (- reads the value from stdin)
 tb keys [create NAME [--role R] | rm KEY]  workspace API keys
@@ -50,8 +59,15 @@ tb webhook deliveries [ID] [--status failed] [--callbacks] [--task tsk_…]
 tb webhook retry DELIVERY                  deliver an event again
 tb webhook events                          event types you can subscribe to
 tb webhook callback-secret [--rotate]      the secret that signs task callbacks
-tb sandbox [create [IMAGE] | exec ID CMD | rm ID]
-tb desktop [create [NAME] | rm ID]
+tb sandbox                                 list sandboxes
+tb sandbox create [IMAGE] [--allow HOST… | --block | --none]   create (egress open by default)
+tb sandbox exec ID CMD…                    run a command
+tb sandbox network ID [--open | --block | --allow HOST_OR_CIDR…]   show or change egress, live
+tb sandbox expose ID PORT [--public] | unexpose ID PORT | ports ID   preview URLs
+tb sandbox forward ID [LOCAL:]PORT         private tunnel from 127.0.0.1:LOCAL to PORT
+tb sandbox rm ID
+tb desktop [create [NAME] [--allow HOST… | --block] | rm ID]
+tb desktop network ID [--open | --block | --allow HOST…] | forward ID [LOCAL:]PORT
 tb github [deploy REPO | inspect REPO | links | runs | redeploy LINK | unlink LINK]
                                            deploy and manage GitHub repositories
 tb usage                                   this month's usage

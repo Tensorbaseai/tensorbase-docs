@@ -30,9 +30,13 @@ export const tabs = [
         items: ['compute/functions', 'compute/endpoints', 'compute/github-deployments', 'compute/deployments', 'compute/task-queues', 'compute/schedules', 'compute/edge-workers', 'compute/images', 'compute/secrets', 'compute/scaling'],
       },
       { label: 'Agents', items: ['agents/sandboxes', 'agents/sandbox-commands-files', 'agents/desktops', 'agents/computer-use', 'agents/snapshots'] },
-      { label: 'Storage', items: ['storage/volumes'] },
+      { label: 'Networking', items: ['networking/egress', 'networking/ports'] },
+      { label: 'Storage and databases', items: ['storage/volumes', 'storage/buckets', 'storage/databases'] },
       { label: 'Operate', items: ['operate/logs-and-metrics', 'operate/webhooks', 'operate/pricing-and-usage', 'operate/limits', 'operate/troubleshooting', 'operate/security', 'operate/status'] },
-      { label: 'Examples', items: ['examples', 'examples/image-pipeline', 'examples/agent-sandbox', 'examples/nightly-report'] },
+      {
+        label: 'Examples',
+        items: ['examples', 'examples/image-pipeline', 'examples/agent-sandbox', 'examples/nightly-report', 'examples/postgres-api', 'examples/bucket-inference', 'examples/locked-down-agent'],
+      },
     ],
   },
   {

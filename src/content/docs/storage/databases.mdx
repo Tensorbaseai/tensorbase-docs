@@ -1,0 +1,173 @@
+---
+title: Databases
+description: Managed Postgres and Redis that start on the first connection and scale to zero when idle. Connect from deployments with an environment reference.
+---
+
+import { Tabs, TabItem, Param, Steps } from '../../../components';
+
+Create a Postgres or Redis database in seconds. It runs in its own isolated container with its data
+in a volume, accepts TLS connections from anywhere, starts on the first connection and scales to
+zero after five idle minutes.
+
+<Tabs syncKey="lang">
+<TabItem label="CLI">
+```sh
+tb db create postgres web
+tb db create redis cache --always-on
+tb db                                   # list
+tb db connect web                       # opens psql
+```
+</TabItem>
+<TabItem label="Python">
+```python
+import tensorbase as tb
+
+db = tb.Database.create("web", engine="postgres")
+print(db.env_ref)                       # ${{db.web.DATABASE_URL}}
+print(db.credentials()["url"])          # postgresql://app:…@db-3k9x0c2mq81zv7ad.db.tensorbase.run:5432/app?sslmode=require
+```
+</TabItem>
+<TabItem label="HTTP">
+```sh
+curl -X POST "https://gateway.tensorbase.ai/v1/workspaces/acme/databases?wait_seconds=60" \
+  -H "Authorization: Bearer $TB_API_KEY" -d '{"name": "web", "engine": "postgres"}'
+```
+</TabItem>
+</Tabs>
+
+## Engines
+
+| `engine` | Version | Connection variable | Defaults |
+| --- | --- | --- | --- |
+| `postgres` | Postgres 17 | `DATABASE_URL` | user `app`, database `app` |
+| `redis` | Redis 7 | `REDIS_URL` | user `default`, no eviction |
+
+<Param name="name" type="str" required>Lower-case letters, digits and hyphens. Unique in the workspace.</Param>
+<Param name="engine" type="str" required>`postgres` or `redis`.</Param>
+<Param name="cpu, memory" type="float, int" default="1 vCPU, 512 MiB">Size (`--cpu`, `--memory` in MiB). 0.25–16 vCPUs, 256 MiB–64 GiB.</Param>
+<Param name="always_on" type="bool" default="false">Never scale to zero.</Param>
+<Param name="idle_timeout" type="int" default="300">Seconds without connections before it stops (`--idle`), at least 60.</Param>
+<Param name="username, database" type="str" default="app">Postgres only: the user and database to create.</Param>
+
+## Use it from a deployment
+
+Reference the database in the environment. The reference is resolved when a container starts, so
+code reads an ordinary variable and the password never appears in your source:
+
+<Tabs syncKey="lang">
+<TabItem label="Python">
+```python
+app = tb.App("shop", image=tb.Image(python_packages=["psycopg[binary]"]))
+
+@app.endpoint(env={"DATABASE_URL": "${{db.web.DATABASE_URL}}"})
+def orders():
+    import os, psycopg
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        return conn.execute("SELECT count(*) FROM orders").fetchone()[0]
+```
+</TabItem>
+<TabItem label="HTTP">
+```json
+{ "env": { "DATABASE_URL": "${{db.web.DATABASE_URL}}" } }
+```
+</TabItem>
+</Tabs>
+
+References work in the `env` of deployments, sandboxes and desktops. A reference to a database
+that does not exist is rejected when you deploy.
+
+| Reference | Value |
+| --- | --- |
+| `${{db.NAME.DATABASE_URL}}` (Postgres), `${{db.NAME.REDIS_URL}}` (Redis), `${{db.NAME.URL}}` | The full connection URL |
+| `${{db.NAME.HOST}}`, `${{db.NAME.PORT}}` | `db-….db.tensorbase.run`, `5432` |
+| `${{db.NAME.USER}}`, `${{db.NAME.PASSWORD}}`, `${{db.NAME.DATABASE}}` | The parts of the URL |
+
+References can be part of a longer value: `"postgresql://${{db.web.USER}}@${{db.web.HOST}}/app"`.
+
+## Connect from anywhere
+
+Every database has a host name, `db-<id>.db.tensorbase.run`, on port 5432, and only accepts TLS.
+Clients must send that host name (TLS SNI); standard clients do it when you connect with the
+host name.
+
+```sh
+tb db credentials web           # user, password, URL
+tb db connect web               # psql, or redis-cli for Redis (installed locally)
+psql "$(tb db credentials web | awk '/^DATABASE_URL/ {print $2}')"
+```
+
+- **Postgres** clients use `sslmode=require` (in the URL), or `verify-full` to check the
+  certificate. Plain connections get the error `Tensorbase databases require TLS`.
+- **Redis** clients use the `rediss://` URL. `redis-cli` needs `--tls --sni <host>`, which
+  `tb db connect` passes for you.
+
+Connections from workloads with an [allow list](/networking/egress/) need the database's IP
+address in it (port 5432 is not a web port).
+
+## Scale to zero
+
+A database starts when it is created, stops after `idle_timeout` seconds without connections,
+and starts again on the next connection. That connection waits while it starts (usually a few
+seconds), so use a connect timeout of 30 seconds or more. Billing for compute stops while it is
+stopped; storage is billed as volume storage.
+
+```sh
+tb db scale web --always-on             # keep it running
+tb db scale web --serverless --idle 900
+tb db scale web --cpu 2 --memory 4096   # restarts it with the new size
+tb db stop web                          # scale to zero now
+tb db start web
+```
+
+Clients should reconnect after a restart: size changes, `tb db stop`, a server moving.
+
+## Data and durability
+
+The data directory lives in a workspace [volume](/storage/volumes/) named `db-<name>`. It is
+saved when the database stops (idle, `stop`, a size change, a restart) and restored when it starts,
+on any server. While it runs, the data is on the server's disk: if that server is lost, changes
+since the last stop are lost. A database that scales to zero is saved every time it goes idle; for
+an always-on database, take your own backups too:
+
+```sh
+pg_dump "$(tb db credentials web | awk '/^DATABASE_URL/ {print $2}')" > web.sql
+```
+
+Redis also writes a snapshot to the server's disk every minute while keys change, and one when it
+stops.
+
+## Passwords
+
+```sh
+tb db rotate web
+```
+
+Rotation sets a new password and restarts the deployments whose environment references the
+database, so they pick it up. Open sessions stay connected. Every read of the credentials and
+every rotation is in the audit log.
+
+## Delete
+
+```sh
+tb db rm web                  # keeps the volume db-web
+tb db rm web --delete-volume  # deletes the data too
+```
+
+Deleting stops the database and closes its connections. Its volume is kept unless you ask, so you
+can download the files (`tb volume get db-web …`) or delete it later with `tb volume delete db-web`.
+Creating a database with the same name needs the old volume deleted first.
+
+## Logs and status
+
+```sh
+tb db get web                 # status, host, size, mode
+tb logs db_3k9x0c2mq81zv7ad   # the database server's log
+```
+
+| Status | Meaning |
+| --- | --- |
+| `starting` | The container is starting (and, the first time, initialising the data directory) |
+| `running` | Accepting connections |
+| `stopping` | Saving its data |
+| `stopped` | Scaled to zero; the next connection starts it |
+| `failed` | It could not start or exited; see `status_message` and the logs |

@@ -1,0 +1,107 @@
+---
+title: S3 buckets
+description: Mount an existing S3 bucket, or a prefix of one, as a directory in functions, endpoints, task queues, schedules and services.
+---
+
+import { Tabs, TabItem, Param, Steps } from '../../../components';
+
+Mount a bucket you already have, at Amazon S3 or any S3-compatible service, as a directory.
+Read model weights and datasets as files, and write results back as objects.
+
+```python
+import tensorbase as tb
+
+app = tb.App("inference")
+
+weights = tb.CloudBucket(
+    "my-models",                       # the bucket's name at the provider
+    "/weights",
+    config=tb.CloudBucketConfig(
+        access_key="S3_ACCESS_KEY",    # names of workspace secrets, not the keys
+        secret_key="S3_SECRET_KEY",
+        region="eu-west-1",
+        read_only=True,
+    ),
+)
+
+@app.function(volumes=[weights], memory="8Gi")
+def generate(prompt: str) -> str:
+    model = load(f"{weights.mount_path}/llama-3-8b")
+    ...
+```
+
+## Set it up
+
+<Steps>
+
+1. **Store the keys as secrets.** The key pair needs permission to list the bucket and to read
+   (and, unless `read_only`, write and delete) its objects.
+
+   ```sh
+   tb secrets set S3_ACCESS_KEY AKIA…
+   tb secrets set S3_SECRET_KEY …
+   ```
+
+2. **Mount the bucket** by passing a `tb.CloudBucket` in `volumes=[…]` next to any
+   [volumes](/storage/volumes/).
+
+3. **Deploy.** `tb deploy app.py` sends the mount with the deployment. A container that cannot list
+   the bucket (wrong name, region, endpoint or key) fails to start with the reason in its logs.
+
+</Steps>
+
+## Options
+
+<Param name="name" type="str" required>The bucket's name at the provider.</Param>
+<Param name="mount_path" type="str" required>An absolute path in the container, such as `/weights`. Not `/` or a system directory, and not the path of another mount.</Param>
+<Param name="prefix" type="str">Mount only this prefix of the bucket, e.g. `prefix="llama/"`.</Param>
+<Param name="config.access_key, config.secret_key" type="str">Names of the workspace secrets with the key ID and the secret key. Leave both out for a public bucket.</Param>
+<Param name="config.endpoint" type="str" default="Amazon S3">The `https://` URL of an S3-compatible service, e.g. `https://s3.example.com`.</Param>
+<Param name="config.region" type="str">The bucket's region. Amazon S3 finds it when left out.</Param>
+<Param name="config.read_only" type="bool" default="false">Mount without write access.</Param>
+<Param name="config.path_style" type="bool" default="false">Use path-style URLs (`https://endpoint/bucket/key`), for services that need them.</Param>
+
+A deployment can mount up to 8 buckets. Over the API, the mount is a
+[`BucketMount`](/api-reference/apps/deploy/) in `buckets` of the deployment spec:
+
+```json
+{
+  "buckets": [{
+    "bucket": "my-models", "mount_path": "/weights", "prefix": "llama/",
+    "access_key_secret": "S3_ACCESS_KEY", "secret_key_secret": "S3_SECRET_KEY",
+    "region": "eu-west-1", "read_only": true
+  }]
+}
+```
+
+## How files behave
+
+A bucket is an object store, not a disk. The mount is built for reading large files and writing
+new ones:
+
+| You do | What happens |
+| --- | --- |
+| Read a file | Streamed from the bucket in 8 MiB ranges, so the first bytes arrive quickly |
+| List a directory | Lists the objects and prefixes under it |
+| Create and write a file | Staged on local disk and uploaded when the file is closed |
+| Overwrite a file (`open(path, "w")`) | The object is replaced when the file is closed |
+| Append to or edit an existing file in place | Refused (`Operation not supported`) |
+| Rename a file | Copied to the new name, then deleted |
+| Rename a directory | Refused; tools fall back to copying |
+| Delete a file | The object is deleted |
+| Create an empty directory | Exists until the container stops (objects make directories) |
+
+Writes become visible to other readers when the file is closed. Two containers writing the same
+key: the last upload wins. Changes made in the bucket by others show up within about a second.
+
+The keys stay with Tensorbase: the file system runs outside the container, so the workload never
+sees them. Endpoints must use `https` and public addresses.
+
+Moving data out of a provider's region usually costs money at that provider. Keep buckets close
+to where you run, or cache hot files in a [volume](/storage/volumes/).
+
+## Where buckets work
+
+Functions, endpoints, ASGI apps, task queues, schedules and services can mount buckets. Sandboxes,
+desktops and edge workers cannot yet; use an S3 client (`boto3`, `aws-sdk`) there, with the keys in
+`secrets=[…]`.

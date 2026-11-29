@@ -24,10 +24,26 @@ A failed sandbox includes a `status_message` in `sandbox.data`.
 
 ## A sandbox cannot reach a service
 
-Check the sandbox's egress mode. `none` has no outbound network; `allowlist` permits the IPv4
-addresses resolved from its entries at network creation. DNS changes and additional service hosts
-may require a new sandbox with a revised list. Private and special-purpose addresses remain blocked.
-See [Sandbox networking](/agents/sandboxes/#networking) for DNS and allowlist limitations.
+Check the workload's egress policy (`tb sandbox network ID`). `none` has no outbound network, and
+an allow list reaches only DNS and its entries. Refused connections are in the system log
+(`tb logs ID` shows `egress blocked: …`). Host-name entries cover ports 80 and 443 only; other
+ports need the server's IP address or CIDR. Private and special-purpose addresses remain blocked.
+Change the policy without a restart with `tb sandbox network ID --allow HOST`. See
+[Outbound traffic](/networking/egress/).
+
+## A database connection fails
+
+Databases only accept TLS with their host name: use the URL from `tb db credentials NAME`
+(Postgres `sslmode=require`, Redis `rediss://`), and connect to the host name rather than an IP
+address. The first connection to a stopped database waits while it starts; allow at least 30
+seconds. A database in `failed` shows why in `tb db get NAME` and `tb logs db_…`.
+
+## A bucket mount fails to start
+
+The container's log names the reason: a wrong bucket name, region or endpoint, or keys that cannot
+list the bucket. `access_key` and `secret_key` are names of workspace secrets, not the keys. A
+write fails with `Operation not supported` when it appends to or edits an existing object; write
+a new file, or replace the whole file.
 
 ## A preview URL does not respond
 

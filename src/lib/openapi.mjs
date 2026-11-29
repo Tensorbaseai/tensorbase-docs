@@ -23,6 +23,7 @@ export const GROUPS = [
   { tag: 'sandboxes', label: 'Sandboxes', slug: 'sandboxes' },
   { tag: 'desktops', label: 'Desktops', slug: 'desktops' },
   { tag: 'storage', label: 'Volumes and secrets', slug: 'storage' },
+  { tag: 'databases', label: 'Databases', slug: 'databases' },
   { tag: 'images', label: 'Images', slug: 'images' },
   { tag: 'observability', label: 'Logs, usage and health', slug: 'observability' },
   { tag: 'webhooks', label: 'Webhooks', slug: 'webhooks' },

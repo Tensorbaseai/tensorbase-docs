@@ -11,7 +11,9 @@ info:
     - Billing: work that costs money (creating, waking or resuming machines, invocations and requests to
       deployments) gets **402** `RESOURCE_EXHAUSTED` when the workspace's balance is used up or it reached
       its monthly spend cap. `Workspace.billing` shows the state in advance.
-    - IDs are prefixed: wsp_ app_ dep_ ver_ img_ vol_ sec_ key_ tsk_ inv_ sbx_ dsk_ ctr_ pool_ node_.
+    - IDs are prefixed: wsp_ app_ dep_ ver_ img_ vol_ sec_ key_ tsk_ inv_ sbx_ dsk_ ctr_ pool_ node_ ghl_ ghr_ db_.
+    - Environment values may reference managed databases: `${{db.NAME.DATABASE_URL}}` (also REDIS_URL, URL, HOST, PORT, USER,
+      PASSWORD, DATABASE). References are checked when saved and resolved when a container or machine starts.
     - Lists are cursor-paged: `?limit=&cursor=` → `{"items": [...], "next_cursor": "…"|null}`.
     - Slow changes accept `?wait_seconds=N` (max 60) and return the resource in its state at that time.
     - `Idempotency-Key` header makes POSTs that create resources safe to retry.
@@ -34,10 +36,444 @@ tags:
   - name: sandboxes
   - name: desktops
   - name: storage
+  - name: databases
+    description: Managed Postgres and Redis that scale to zero, reached over TLS at <id>.db.<apps domain>
   - name: images
   - name: observability
   - name: webhooks
+  - name: github
+    description: Deploy GitHub repositories, redeploy on push, wait for CI, pull request previews
 paths:
+  /v1/workspaces/{workspace}/github:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: getGithubStatus
+      summary: Get the workspace's GitHub App connection
+      responses:
+        "200":
+          description: Connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubStatus"
+    delete:
+      tags:
+        - github
+      operationId: disconnectGithub
+      summary: Disconnect the GitHub App (workspace admins). The App stays installed on GitHub
+      responses:
+        "204":
+          description: Disconnected
+  /v1/workspaces/{workspace}/github/connect:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      tags:
+        - github
+      operationId: connectGithub
+      summary: Start connecting the GitHub App (workspace admins)
+      description: |
+        Returns GitHub's install page. GitHub sends the browser to `GET /v1/github/callback`, which
+        checks that the GitHub user can access the installation and redirects to `return_url` with
+        `github=connected&github_ticket=…` (or `github=error&github_message=…`). The console then calls
+        `completeGithubConnection` with the ticket, as the same caller.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                return_url:
+                  type: string
+                  format: uri
+                  description: A console URL (TB_CONSOLE_URL); default its home page
+      responses:
+        "200":
+          description: Install URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - url
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        "503":
+          description: GitHub is not configured on this gateway
+  /v1/workspaces/{workspace}/github/connect/complete:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      tags:
+        - github
+      operationId: completeGithubConnection
+      summary: Finish connecting with the ticket from the callback (the admin who started)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ticket
+              properties:
+                ticket:
+                  type: string
+      responses:
+        "200":
+          description: Connected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubStatus"
+  /v1/workspaces/{workspace}/github/repositories:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: listGithubRepositories
+      summary: List the repositories the GitHub App can access (workspace developers)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: Repositories (100 a page)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GithubRepository"
+                  total:
+                    type: integer
+                  has_more:
+                    type: boolean
+  /v1/workspaces/{workspace}/github/branches:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: listGithubBranches
+      summary: List a repository's branches (through the App, or public)
+      parameters:
+        - name: repository
+          in: query
+          required: true
+          schema:
+            type: string
+          description: owner/name or a github.com URL
+      responses:
+        "200":
+          description: Branches
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GithubBranch"
+                  default_branch:
+                    type: string
+  /v1/workspaces/{workspace}/github/inspect:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      tags:
+        - github
+      operationId: inspectGithubRepository
+      summary: Detect how to build and run a branch (Dockerfile, port, runtime, commands)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - repository
+              properties:
+                repository:
+                  type: string
+                  description: owner/name or a github.com URL (…/tree/<branch> selects the branch)
+                branch:
+                  type: string
+                  description: Default the repository's default branch
+                working_dir:
+                  type: string
+      responses:
+        "200":
+          description: Inspection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubInspection"
+        "404":
+          description: The repository or branch was not found (private repositories need the App)
+  /v1/workspaces/{workspace}/github/deploy:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    post:
+      tags:
+        - github
+      operationId: deployGithubRepository
+      summary: Link a repository branch to a deployment and deploy its head commit
+      description: |
+        Creates the app if needed, creates or updates the link for (app, name) and queues a run. Follow
+        the run with `getGithubRun` and its log with `GET /v1/logs?resource=<run id>`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GithubDeployRequest"
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - link
+                  - run
+                properties:
+                  link:
+                    $ref: "#/components/schemas/GithubLink"
+                  run:
+                    $ref: "#/components/schemas/GithubRun"
+  /v1/workspaces/{workspace}/github/links:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: listGithubLinks
+      summary: List linked repositories
+      parameters:
+        - name: app
+          in: query
+          schema:
+            type: string
+          description: App id or name
+      responses:
+        "200":
+          description: Links
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GithubLink"
+  /v1/workspaces/{workspace}/github/runs:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: listGithubRuns
+      summary: List deploy runs, newest first
+      parameters:
+        - name: link
+          in: query
+          schema:
+            type: string
+        - name: app
+          in: query
+          schema:
+            type: string
+          description: App id
+        - name: deployment
+          in: query
+          schema:
+            type: string
+          description: Deployment name
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GithubRun"
+                  next_cursor:
+                    type:
+                      - string
+                      - "null"
+  /v1/github/links/{link}:
+    parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - github
+      operationId: getGithubLink
+      summary: Get a link
+      responses:
+        "200":
+          description: Link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubLink"
+    patch:
+      tags:
+        - github
+      operationId: updateGithubLink
+      summary: Change a link's branch, settings or triggers (applies from the next run)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                branch:
+                  type: string
+                config:
+                  $ref: "#/components/schemas/GithubDeployConfig"
+                auto_deploy:
+                  type: boolean
+                wait_for_ci:
+                  type: boolean
+                pr_previews:
+                  type: boolean
+      responses:
+        "200":
+          description: Link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubLink"
+    delete:
+      tags:
+        - github
+      operationId: deleteGithubLink
+      summary: Unlink the repository. The deployment keeps running its current version
+      responses:
+        "204":
+          description: Unlinked
+  /v1/github/links/{link}:deploy:
+    parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - github
+      operationId: redeployGithubLink
+      summary: Deploy the branch's current head now
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRun"
+  /v1/github/runs/{run}:
+    parameters:
+      - name: run
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - github
+      operationId: getGithubRun
+      summary: Get a deploy run (its log is `GET /v1/logs?resource=<run id>`)
+      responses:
+        "200":
+          description: Run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRun"
+  /v1/github/runs/{run}:cancel:
+    parameters:
+      - name: run
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - github
+      operationId: cancelGithubRun
+      summary: Cancel a run that has not finished
+      responses:
+        "200":
+          description: Run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRun"
+  /v1/github/callback:
+    get:
+      tags:
+        - github
+      operationId: githubCallback
+      summary: GitHub App install/authorization callback (browser redirect, not for API clients)
+      security: []
+      responses:
+        "302":
+          description: Redirect to the console
+  /v1/github/webhook:
+    post:
+      tags:
+        - github
+      operationId: githubWebhook
+      summary: GitHub App webhook (signed with X-Hub-Signature-256; not for API clients)
+      security: []
+      responses:
+        "202":
+          description: Accepted
+        "401":
+          description: Bad signature
   /v1/me:
     get:
       tags:
@@ -792,6 +1228,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Sandbox"
+    patch:
+      tags:
+        - sandboxes
+      operationId: updateSandbox
+      summary: Update a sandbox
+      description: Changes the egress policy without a restart. A running or paused sandbox gets the new rules at once and its connections through the egress proxy are closed. A sandbox created with egress `none` has no network interface and cannot be opened later (409); create it with `allowlist` and an empty list to block everything and open it later.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SandboxUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sandbox"
     delete:
       tags:
         - sandboxes
@@ -904,6 +1359,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExposedPort"
+  /v1/sandboxes/{sandbox}/ports/{port}:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - $ref: "#/components/parameters/port"
+    delete:
+      tags:
+        - sandboxes
+      operationId: unexposeSandboxPort
+      summary: Stop exposing a sandbox port
+      description: Removes the port's preview URL. The app keeps running and stays reachable through connectSandboxPort.
+      responses:
+        "204":
+          description: Removed
+  /v1/sandboxes/{sandbox}/ports/{port}/connect:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - $ref: "#/components/parameters/port"
+    get:
+      tags:
+        - sandboxes
+      operationId: connectSandboxPort
+      summary: Open a private TCP tunnel to a sandbox port
+      description: A WebSocket (subprotocol `tensorbase.tcp`) whose binary messages are the bytes of one TCP connection to the port inside the sandbox, which need not be exposed. Needs the developer role. A paused sandbox is woken, and traffic keeps it awake. `tb sandbox forward` listens on localhost and opens one tunnel per local connection.
+      responses:
+        "101":
+          description: Switching protocols (WebSocket)
+        "503":
+          description: Nothing answered on the port
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/sandboxes/{sandbox}/files:
     parameters:
       - $ref: "#/components/parameters/sandbox"
@@ -1076,6 +1563,25 @@ paths:
       responses:
         "204":
           description: Deleted, including its home volume
+  /v1/desktops/{desktop}/ports/{port}/connect:
+    parameters:
+      - $ref: "#/components/parameters/desktop"
+      - $ref: "#/components/parameters/port"
+    get:
+      tags:
+        - desktops
+      operationId: connectDesktopPort
+      summary: Open a private TCP tunnel to a desktop port
+      description: "Like connectSandboxPort: a WebSocket (subprotocol `tensorbase.tcp`) carrying one TCP connection to a port inside the desktop. A sleeping desktop wakes."
+      responses:
+        "101":
+          description: Switching protocols (WebSocket)
+        "503":
+          description: Nothing answered on the port
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/desktops/{desktop}:wake:
     parameters:
       - $ref: "#/components/parameters/desktop"
@@ -1509,6 +2015,176 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/VolumeFile"
+  /v1/workspaces/{workspace}/databases:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - databases
+      operationId: listDatabases
+      summary: List databases
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Database"
+                  next_cursor:
+                    type:
+                      - string
+                      - "null"
+    post:
+      tags:
+        - databases
+      operationId: createDatabase
+      summary: Create a database
+      description: Creates the database and its data volume `db-<name>`, and starts it so it is initialised. 409 when the name or the volume name is taken. Use `wait_seconds` to wait until it accepts connections.
+      parameters:
+        - $ref: "#/components/parameters/wait_seconds"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatabaseCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Database"
+  /v1/databases/{database}:
+    parameters:
+      - $ref: "#/components/parameters/database"
+    get:
+      tags:
+        - databases
+      summary: Get a database
+      operationId: getDatabase
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Database"
+    patch:
+      tags:
+        - databases
+      operationId: updateDatabase
+      summary: Update a database
+      description: Changes size or mode. A running database whose size changes stops; it starts with the new size on the next connection (at once when always on).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatabaseUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Database"
+    delete:
+      tags:
+        - databases
+      operationId: deleteDatabase
+      summary: Delete a database
+      description: Stops and deletes the database. Its data volume is kept (create a new database to use it, or delete it) unless `delete_volume=true`.
+      parameters:
+        - name: delete_volume
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Deleted
+  /v1/databases/{database}/credentials:
+    parameters:
+      - $ref: "#/components/parameters/database"
+    get:
+      tags:
+        - databases
+      operationId: getDatabaseCredentials
+      summary: Get database credentials
+      description: User, password and connection URL. Needs the developer role; every read is in the audit log.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseCredentials"
+  /v1/databases/{database}:start:
+    parameters:
+      - $ref: "#/components/parameters/database"
+      - $ref: "#/components/parameters/wait_seconds"
+    post:
+      tags:
+        - databases
+      summary: Start a database
+      operationId: startDatabase
+      description: Starts it now (a connection also starts it). Waits up to wait_seconds (default 60).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Database"
+  /v1/databases/{database}:stop:
+    parameters:
+      - $ref: "#/components/parameters/database"
+    post:
+      tags:
+        - databases
+      summary: Stop a database
+      operationId: stopDatabase
+      description: "Scales to zero now: closes connections, stops the container and saves its data. The next connection starts it again."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Database"
+  /v1/databases/{database}:rotate-password:
+    parameters:
+      - $ref: "#/components/parameters/database"
+    post:
+      tags:
+        - databases
+      operationId: rotateDatabasePassword
+      summary: Rotate a database password
+      description: Sets a new password (a stopped Postgres is started for it) and restarts the deployments whose environment references the database. Open sessions stay connected.
+      responses:
+        "200":
+          description: New credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseCredentials"
   /v1/workspaces/{workspace}/secrets:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -1902,8 +2578,7 @@ paths:
           schema:
             type: string
             maxLength: 200
-          description: Case-insensitive text in the action
-          resource or actor: null
+          description: Case-insensitive text in the action, resource or actor
       responses:
         "200":
           description: OK
@@ -2316,7 +2991,43 @@ components:
         type: integer
         minimum: 0
         maximum: 60
+    port:
+      name: port
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 65535
+    database:
+      name: database
+      in: path
+      required: true
+      description: db_ id
+      schema:
+        type: string
   schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - status
+            - message
+          properties:
+            code:
+              type: string
+              example: NOT_FOUND
+            status:
+              type: integer
+            message:
+              type: string
+            details:
+              type: object
     Name:
       type: string
       pattern: ^[a-z][a-z0-9-]{0,62}$
@@ -2524,6 +3235,386 @@ components:
         - task_queue
         - schedule
         - edge_worker
+        - service
+      description: "`service` runs a container image (its entrypoint, or `command`) that serves HTTP on `port`"
+    GithubStatus:
+      type: object
+      required:
+        - configured
+        - connected
+      properties:
+        configured:
+          type: boolean
+          description: The gateway has a GitHub App
+        connected:
+          type: boolean
+        suspended:
+          type: boolean
+        app_url:
+          type: string
+          format: uri
+        account_login:
+          type: string
+        account_type:
+          type: string
+          enum:
+            - User
+            - Organization
+        installation_id:
+          type: integer
+          format: int64
+        manage_url:
+          type: string
+          format: uri
+          description: The installation's settings on GitHub (choose repositories)
+    GithubRepository:
+      type: object
+      required:
+        - name
+        - full_name
+        - owner_login
+        - default_branch
+        - private
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        full_name:
+          type: string
+          example: acme/shop
+        owner_login:
+          type: string
+        default_branch:
+          type: string
+        private:
+          type: boolean
+        description:
+          type: string
+        pushed_at:
+          type: string
+    GithubBranch:
+      type: object
+      required:
+        - name
+        - commit
+      properties:
+        name:
+          type: string
+        commit:
+          type: string
+    GithubDetection:
+      type: object
+      required:
+        - runtime
+        - files
+      properties:
+        runtime:
+          type: string
+          enum:
+            - docker
+            - python
+            - node
+            - unknown
+        dockerfile:
+          type: string
+          description: Relative to the working directory
+        port:
+          type: integer
+          description: The Dockerfile's first EXPOSE
+        framework:
+          type: string
+          example: fastapi
+        build_command:
+          type: string
+        start_command:
+          type: string
+        base_image:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+    GithubInspection:
+      type: object
+      required:
+        - repository
+        - via_app
+        - branch
+        - commit
+        - detection
+        - port
+      properties:
+        repository:
+          $ref: "#/components/schemas/GithubRepository"
+        via_app:
+          type: boolean
+          description: Read through the App (needed for deploy on push, CI and previews)
+        branch:
+          type: string
+        commit:
+          type: string
+        commit_message:
+          type: string
+        working_dir:
+          type: string
+        detection:
+          $ref: "#/components/schemas/GithubDetection"
+        port:
+          type: integer
+          description: Suggested port (EXPOSE, else 8080)
+    GithubDeployConfig:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - service
+            - function
+            - endpoint
+            - asgi
+            - task_queue
+            - schedule
+          default: service
+        handler:
+          type: string
+          description: "Python kinds: module:function"
+        schedule:
+          type: string
+          description: "kind schedule: cron expression"
+        working_dir:
+          type: string
+          description: The app's directory in the repository
+        dockerfile_path:
+          type: string
+          description: "Relative to working_dir. Empty: the Dockerfile if there is one, else a generated one"
+        build_command:
+          type: string
+          description: Runs in a generated Dockerfile, e.g. pip install -r requirements.txt
+        start_command:
+          type: string
+          description: "Services: must listen on 0.0.0.0:$PORT. Overrides the image CMD"
+        port:
+          type: integer
+          description: "Services: default EXPOSE, else 8080. Also set as $PORT"
+        resources:
+          $ref: "#/components/schemas/Resources"
+        autoscaling:
+          $ref: "#/components/schemas/Autoscaling"
+        env:
+          type: object
+          additionalProperties:
+            type: string
+        secrets:
+          type: array
+          items:
+            type: string
+        auth:
+          type: string
+          enum:
+            - api_key
+            - public
+          description: Default public for services, api_key otherwise
+        timeout_seconds:
+          type: integer
+    GithubDeployRequest:
+      allOf:
+        - $ref: "#/components/schemas/GithubDeployConfig"
+        - type: object
+          required:
+            - repository
+          properties:
+            repository:
+              type: string
+              description: owner/name or a github.com URL
+            branch:
+              type: string
+              description: Default the repository's default branch
+            app:
+              type: string
+              description: App id or name; created if missing. Default from the repository name
+            name:
+              $ref: "#/components/schemas/Name"
+            auto_deploy:
+              type: boolean
+              description: Deploy on push to the branch (default true through the App)
+            wait_for_ci:
+              type: boolean
+              default: false
+              description: Wait for the commit's checks to pass before deploying a push
+            pr_previews:
+              type: boolean
+              default: false
+              description: A preview deployment (<name>-pr-<number>) per pull request into the branch. Never for forks
+    GithubRunSummary:
+      type: object
+      required:
+        - id
+        - status
+        - commit
+        - created_at
+      properties:
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/GithubRunStatus"
+        commit:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    GithubLink:
+      type: object
+      required:
+        - id
+        - app_id
+        - deployment_name
+        - repository
+        - branch
+        - config
+      properties:
+        id:
+          type: string
+        workspace_id:
+          type: string
+        app_id:
+          type: string
+        app_name:
+          type: string
+        deployment_name:
+          type: string
+        deployment_id:
+          type:
+            - string
+            - "null"
+        url:
+          type:
+            - string
+            - "null"
+        repository:
+          type: string
+        via_app:
+          type: boolean
+          description: False for a public repository deployed by URL (no push events)
+        branch:
+          type: string
+        config:
+          $ref: "#/components/schemas/GithubDeployConfig"
+        auto_deploy:
+          type: boolean
+        wait_for_ci:
+          type: boolean
+        pr_previews:
+          type: boolean
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_run:
+          oneOf:
+            - $ref: "#/components/schemas/GithubRunSummary"
+            - type: "null"
+    GithubRunStatus:
+      type: string
+      enum:
+        - queued
+        - waiting
+        - fetching
+        - building
+        - deploying
+        - deployed
+        - failed
+        - cancelled
+        - skipped
+    GithubRun:
+      type: object
+      required:
+        - id
+        - app_id
+        - deployment_name
+        - repository
+        - branch
+        - commit
+        - event
+        - status
+      properties:
+        id:
+          type: string
+          example: ghr_abc
+        workspace_id:
+          type: string
+        link_id:
+          type:
+            - string
+            - "null"
+        app_id:
+          type: string
+        deployment_name:
+          type: string
+        deployment_id:
+          type:
+            - string
+            - "null"
+        version:
+          type:
+            - integer
+            - "null"
+        url:
+          type:
+            - string
+            - "null"
+        repository:
+          type: string
+        branch:
+          type: string
+        commit:
+          type: string
+        commit_message:
+          type: string
+        event:
+          type: string
+          enum:
+            - manual
+            - push
+            - pull_request
+        pull_request:
+          type:
+            - integer
+            - "null"
+        wait_for_ci:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/GithubRunStatus"
+        error:
+          type: string
+          description: Why it failed or was skipped (CI failed, superseded by a newer push)
+        image_id:
+          type:
+            - string
+            - "null"
+        source_object_id:
+          type:
+            - string
+            - "null"
+        created_by:
+          type: string
+          description: Who queued it; github:<login> for pushes
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        finished_at:
+          type:
+            - string
+            - "null"
+          format: date-time
     Resources:
       type: object
       properties:
@@ -2628,6 +3719,23 @@ components:
           type: string
           format: uri
           description: "function, task_queue and schedule: receives a signed POST (a `WebhookEvent` of type task.*) when each task finishes. A task can override it"
+        port:
+          type: integer
+          description: "service: the port the app listens on (default 8080), also set as $PORT"
+        command:
+          type: array
+          items:
+            type: string
+          description: "service: overrides the image's entrypoint and command"
+        egress:
+          $ref: "#/components/schemas/EgressPolicy"
+          description: Outbound network policy of the containers (default open). Edge workers are always open
+        buckets:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/BucketMount"
+          description: S3 buckets mounted into the containers (not edge workers)
     DeploymentCreate:
       allOf:
         - $ref: "#/components/schemas/DeploymentSpec"
@@ -2653,6 +3761,9 @@ components:
         callback_url:
           type: string
           description: Empty string removes it
+        egress:
+          $ref: "#/components/schemas/EgressPolicy"
+          description: Replaces the containers with the new policy (a rolling restart)
     DeploymentStatus:
       type: string
       enum:
@@ -2727,6 +3838,10 @@ components:
           format: date-time
         active:
           type: boolean
+        source:
+          type: object
+          additionalProperties: true
+          description: Where the code came from, e.g. {"type":"github","repository":"acme/shop","branch":"main","commit":"…","run_id":"ghr_…"}
     Container:
       type: object
       properties:
@@ -2877,6 +3992,14 @@ components:
         - deleting
     EgressPolicy:
       type: object
+      description: |
+        Outbound network policy. `open` reaches the public internet, `allowlist` only DNS and the `allow` entries, `none` nothing (machines get no network interface).
+        Private, loopback, link-local (cloud metadata) and other special-purpose addresses are never reachable, and workloads have no IPv6.
+
+        `allow` entries: IPv4 addresses and CIDRs (any port), host names such as `api.example.com` and wildcards such as `*.example.com`
+        (every subdomain, not the apex). Host names are matched on ports 80 (HTTP `Host`) and 443 (TLS server name) by an egress proxy that
+        resolves the name itself and dials the result, so DNS changes are followed; other ports need IP or CIDR entries.
+        Giving `allow` without `mode` means `allowlist`. An empty allowlist blocks everything but DNS.
       properties:
         mode:
           type: string
@@ -2887,9 +4010,14 @@ components:
           default: open
         allow:
           type: array
+          maxItems: 64
           items:
             type: string
-          description: Host names or CIDRs for allowlist
+          example:
+            - pypi.org
+            - "*.pythonhosted.org"
+            - 1.1.1.1
+            - 203.0.113.0/24
     SandboxCreate:
       type: object
       properties:
@@ -2933,6 +4061,11 @@ components:
           maxItems: 8
           items:
             $ref: "#/components/schemas/VolumeMount"
+    SandboxUpdate:
+      type: object
+      properties:
+        egress:
+          $ref: "#/components/schemas/EgressPolicy"
     Sandbox:
       allOf:
         - $ref: "#/components/schemas/SandboxCreate"
@@ -3101,6 +4234,9 @@ components:
               type: integer
             height:
               type: integer
+        egress:
+          $ref: "#/components/schemas/EgressPolicy"
+          description: Applied at once to a running or sleeping desktop (see updateSandbox)
     Desktop:
       allOf:
         - $ref: "#/components/schemas/DesktopCreate"
@@ -3372,6 +4508,206 @@ components:
         volume_id:
           type: string
           readOnly: true
+    DatabaseResources:
+      type: object
+      properties:
+        cpu_millicores:
+          type: integer
+          default: 1000
+          minimum: 250
+          maximum: 16000
+        memory_mib:
+          type: integer
+          default: 512
+          minimum: 256
+          maximum: 65536
+    DatabaseCreate:
+      type: object
+      required:
+        - name
+        - engine
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+        engine:
+          type: string
+          enum:
+            - postgres
+            - redis
+          description: postgres (Postgres 17) or redis (Redis 7)
+        resources:
+          $ref: "#/components/schemas/DatabaseResources"
+        always_on:
+          type: boolean
+          default: false
+          description: Never scale to zero
+        idle_timeout_seconds:
+          type: integer
+          default: 300
+          minimum: 60
+          description: Stop after this long without connections
+        username:
+          type: string
+          default: app
+          description: postgres only
+        database:
+          type: string
+          default: app
+          description: "postgres only: the database to create"
+    DatabaseUpdate:
+      type: object
+      properties:
+        resources:
+          $ref: "#/components/schemas/DatabaseResources"
+        always_on:
+          type: boolean
+        idle_timeout_seconds:
+          type: integer
+          minimum: 60
+    Database:
+      type: object
+      required:
+        - id
+        - name
+        - engine
+        - status
+        - host
+        - port
+      properties:
+        id:
+          type: string
+          example: db_3k9x0c2mq81zv7ad
+        workspace_id:
+          type: string
+        name:
+          $ref: "#/components/schemas/Name"
+        engine:
+          type: string
+          enum:
+            - postgres
+            - redis
+        version:
+          type: string
+          example: "17"
+        status:
+          type: string
+          enum:
+            - starting
+            - running
+            - stopping
+            - stopped
+            - failed
+            - deleting
+          description: "stopped = scaled to zero: the next connection starts it"
+        status_message:
+          type: string
+        resources:
+          $ref: "#/components/schemas/DatabaseResources"
+        always_on:
+          type: boolean
+        idle_timeout_seconds:
+          type: integer
+        host:
+          type: string
+          example: db-3k9x0c2mq81zv7ad.db.tensorbase.run
+          description: Connect with TLS and this name (SNI)
+        port:
+          type: integer
+          example: 5432
+        username:
+          type: string
+        database:
+          type: string
+          description: postgres only
+        volume_id:
+          type: string
+        volume:
+          type: string
+          example: db-web
+          description: The workspace volume that holds the data
+        env_ref:
+          type: string
+          example: ${{db.web.DATABASE_URL}}
+          description: Reference for deployment environments
+        node_id:
+          type:
+            - string
+            - "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_active_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    DatabaseCredentials:
+      type: object
+      properties:
+        engine:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        password:
+          type: string
+        database:
+          type: string
+        url:
+          type: string
+          example: postgresql://app:…@db-3k9x0c2mq81zv7ad.db.tensorbase.run:5432/app?sslmode=require
+        env_var:
+          type: string
+          example: DATABASE_URL
+    BucketMount:
+      type: object
+      description: |
+        An S3 bucket (or a prefix of one) mounted as a directory. The worker runs the file system, so the keys never enter the
+        container. Reads are streamed with read-ahead; new files are uploaded when they are closed; an existing object can only be
+        replaced whole (open with truncation), not appended to or edited in place; renames copy the object; empty directories last
+        only as long as the container. Mounts are available to functions, endpoints, task queues, schedules and services.
+      required:
+        - bucket
+        - mount_path
+      properties:
+        bucket:
+          type: string
+          description: The bucket name at the provider
+          example: my-models
+        mount_path:
+          type: string
+          example: /weights
+        prefix:
+          type: string
+          description: Mount only this prefix, e.g. llama/
+        endpoint:
+          type: string
+          description: https URL of an S3-compatible service. Empty = Amazon S3
+          example: https://s3.example.com
+        region:
+          type: string
+          description: e.g. us-east-1 (Amazon S3 finds it when empty)
+        access_key_secret:
+          type: string
+          description: Name of the workspace secret holding the access key id
+          example: S3_ACCESS_KEY
+        secret_key_secret:
+          type: string
+          description: Name of the workspace secret holding the secret key. Omit both for a public bucket
+          example: S3_SECRET_KEY
+        read_only:
+          type: boolean
+          default: false
+        path_style:
+          type: boolean
+          default: false
+          description: Path-style URLs (https://endpoint/bucket/key), for services that need them
     Secret:
       type: object
       properties:
@@ -3410,6 +4746,15 @@ components:
             - string
             - "null"
           description: Instead of the fields above
+        context:
+          type: string
+          description: An uploaded tar.gz (obj_ id) to build from, e.g. a GitHub snapshot
+        context_dir:
+          type: string
+          description: A directory inside the context
+        dockerfile_path:
+          type: string
+          description: "With context: the Dockerfile, relative to context_dir (default Dockerfile), unless dockerfile gives its text"
     Image:
       type: object
       properties:

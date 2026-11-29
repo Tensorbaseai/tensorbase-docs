@@ -41,31 +41,25 @@ png = desk.screenshot()            # full size
 thumb = desk.screenshot(width=320) # scaled, keeping the aspect ratio
 ```
 
-## A minimal agent loop
+## Observe and act
 
 ```python
-import base64, json, anthropic, tensorbase as tb
+import tensorbase as tb
 
-desk = tb.Desktop.create(name="shopper")
-client = anthropic.Anthropic()
-
-png = desk.screenshot()
-for step in range(20):
-    reply = client.messages.create(
-        model="claude-sonnet-5-5",
-        max_tokens=1024,
-        messages=[{"role": "user", "content": [
-            {"type": "text", "text": "Find the cheapest USB-C cable. Reply with one JSON action, or DONE."},
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}},
-        ]}],
-    )
-    text = reply.content[0].text.strip()
-    if text == "DONE":
-        break
-    png = desk.act([json.loads(text)], screenshot=True)["screenshot"]
+desk = tb.Desktop.create(name="research")
+try:
+    desk.act([{"type": "browser_open", "url": "https://example.com"}])
+    png = desk.screenshot()
+    with open("screen.png", "wb") as image:
+        image.write(png)
+finally:
+    desk.delete()
 ```
 
-Watch it work with `desk.live_url()` or in the console, and take over with `live_url(control=True)`.
+A computer-use agent can inspect the screenshot, choose an action, and repeat. Validate actions
+before executing them, especially when they can submit forms or change data. The desktop keeps
+running until it sleeps or is deleted; sleeping preserves its session and stops compute billing.
+Use `desk.live_url()` for a view-only stream or `desk.live_url(control=True)` to take control.
 
 ## Other ways in
 

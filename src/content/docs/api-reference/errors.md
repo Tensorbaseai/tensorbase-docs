@@ -28,7 +28,7 @@ Match on `code`; `message` is for people and can change.
 | 409 | `FAILED_PRECONDITION` | The resource is in the wrong state, for example deleting a volume that is mounted |
 | 413 | `RESOURCE_EXHAUSTED` | Too large: a file, a body or a volume over its limit |
 | 429 | `RESOURCE_EXHAUSTED` | A workspace limit is reached, such as concurrent containers |
-| 500 | `INTERNAL` | Our fault; safe to retry with an `Idempotency-Key` |
+| 500 | `INTERNAL` | An internal error; check the operation before retrying |
 | 503 | `UNAVAILABLE` | No capacity or a worker is offline; retry with backoff |
 | 504 | `DEADLINE_EXCEEDED` | The call took longer than its timeout |
 

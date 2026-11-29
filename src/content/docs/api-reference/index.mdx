@@ -35,8 +35,9 @@ can also refer to a volume by name instead of its ID.
 
 ## Pagination
 
-Lists return `items` and `next_cursor`. Pass `limit` (up to 200) and the `cursor` from the previous
-page until `next_cursor` is `null`.
+Paginated endpoints return `items` and `next_cursor`. For endpoints that document these parameters,
+pass `limit` and the `cursor` from the previous page until `next_cursor` is `null`. Limits and
+defaults can differ by endpoint; see its reference page.
 
 ```json
 { "items": [ … ], "next_cursor": "eyJ0IjoiMjAyNi0xMS0yN1QxMDowMDowMFoifQ" }
@@ -50,13 +51,13 @@ the resource as it is at that moment.
 
 ## Retrying safely
 
-Send an `Idempotency-Key` header with any `POST`. A retry with the same key gets the first
-response instead of creating a second resource.
-
-```sh
-curl -X POST https://gateway.tensorbase.ai/v1/workspaces/acme/sandboxes \
-  -H "Authorization: Bearer $TB_API_KEY" -H "Idempotency-Key: $(uuidgen)" -d '{}'
-```
+Some authenticated core `POST` endpoints support `Idempotency-Key`. For those endpoints, a later
+request with the same key, credential identity and path can replay a stored response for 24 hours.
+Use a unique key per operation and do not reuse it with a different body. Responses with status
+500 or higher are not stored. Concurrent requests with the same key can both execute, and endpoints
+implemented by feature modules, including sandboxes and desktops, do not use this mechanism. Do not
+rely on the header for exactly-once execution; check the specific endpoint and design retries for
+the operation's effects.
 
 ## Try it
 

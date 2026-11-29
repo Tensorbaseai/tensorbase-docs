@@ -14,9 +14,9 @@ See them under **Settings** in the console; contact us to raise them.
 | --- | --- |
 | Function, endpoint or task `timeout` | Up to 24 hours (default 5 minutes) |
 | Request body of an endpoint | 64 MiB |
-| Code upload (`tb deploy`) | 512 MiB |
+| Code upload (`tb deploy`) | 256 MiB of source |
 | Sandbox file read or write | 64 MiB per request |
-| `exec` output | 32 MiB per stream |
+| `exec` output | 4 MiB per stream |
 | Desktop `wait` action | 30 seconds |
 | Desktop `type` action | 100,000 characters |
 | One-time stream URLs (`live_url`, `cdp_url`) | 60 seconds |

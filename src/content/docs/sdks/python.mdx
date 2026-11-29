@@ -12,8 +12,7 @@ import tensorbase as tb
 ```
 
 The SDK reads its settings from `TB_API_KEY`, `TB_WORKSPACE` and `TB_API_URL`, or from what
-`tb login` saved. Pass `client=tb.Client(api_url=…, token=…, workspace=…)` to any call to use
-other settings.
+`tb login` saved. Pass `client=tb.Client(api_url=…, token=…, workspace=…)` to supported constructors and lookup methods to use other settings.
 
 ## Apps and functions
 
@@ -35,9 +34,9 @@ other settings.
 
 | Name | What |
 | --- | --- |
-| `tb.Sandbox.create(image, *, cpu, memory, disk, egress, allow, env, secrets, volumes, idle_timeout, ttl, from_snapshot, labels, wait=60)` | Create and wait until it runs |
+| `tb.Sandbox.create(image, *, cpu, memory, disk, egress, allow, env, secrets, volumes, idle_timeout, ttl, from_snapshot, labels, wait=60)` | Create and wait up to `wait` seconds; check status if still starting |
 | `tb.Sandbox.get(id)`, `tb.Sandbox.list()` | Look up |
-| `sbx.exec(command, timeout=60, cwd, env)` | Returns `ExecResult(exit_code, stdout, stderr, …)` |
+| `sbx.exec(command, timeout=60, cwd, env, stdin)` | Returns `ExecResult(exit_code, stdout, stderr, …)` |
 | `sbx.files.read/read_text/write/list(path)` | Files inside the sandbox |
 | `sbx.expose(port, public=False)` | An HTTPS URL for a port |
 | `sbx.snapshot(name)`, `sbx.pause()`, `sbx.resume()`, `sbx.delete()` | Lifecycle; also a context manager |
@@ -46,7 +45,7 @@ other settings.
 
 | Name | What |
 | --- | --- |
-| `tb.Desktop.create(name, *, look, cpu, memory, disk, width, height, egress, allow, env, secrets, volumes, idle_timeout, labels, wait=120)` | Create and wait until it runs |
+| `tb.Desktop.create(name, *, look, cpu, memory, disk, width, height, egress, allow, env, secrets, volumes, idle_timeout, labels, wait=120)` | Create and wait up to `wait` seconds; check status if still starting |
 | `desk.act(actions, screenshot=False)` | [Computer use](/agents/computer-use/) |
 | `desk.screenshot(width=None)` | PNG bytes |
 | `desk.exec(command, …)` | Shell commands |

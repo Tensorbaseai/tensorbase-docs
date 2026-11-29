@@ -26,7 +26,7 @@ def transcode(url: str) -> str: ...
 | `env` / `.with_env(...)` | Environment variables baked into the image |
 
 `tb deploy` builds each distinct image once: images are identified by a hash of their
-specification, so the next deploy with the same image starts immediately. Watch a build with
+specification, so later deploys can reuse the built image. Container startup and image pulls can still take time. Watch a build with
 `tb logs img_…`, or under **Images** in the console.
 
 The base image needs Python 3.9 or newer. Your code is mounted read-only at `/code`.

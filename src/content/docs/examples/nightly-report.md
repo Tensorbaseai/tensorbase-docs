@@ -23,6 +23,7 @@ def nightly() -> dict:
 ```
 
 ```sh
+tb volume create reports     # create before deploying a workload that mounts it
 tb deploy reports.py
 tb run reports/nightly        # run it once now; prints the result
 tb logs reports/nightly       # what the scheduled runs said

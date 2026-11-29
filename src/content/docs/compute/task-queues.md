@@ -15,6 +15,7 @@ def browse(url: str) -> dict:
 ```python
 task = browse.spawn("https://news.ycombinator.com")
 task.id                      # tsk_…
+task.refresh()               # fetch the latest status
 task.status                  # pending, running, retrying, succeeded, failed, cancelled, timed_out
 task.result(timeout=300)     # waits; raises tb.RemoteError if the task failed
 task.cancel()
@@ -29,7 +30,8 @@ queue depth rather than on calls in flight.
 
 ## Retries and timeouts
 
-- `retries=N` retries a failed task up to N times.
+- `retries=N` retries a failed task up to N times. Design task side effects to tolerate retries;
+  an attempt can have changed an external system before failing.
 - `timeout` (seconds, default 300, up to 86400) applies to each attempt. A task that runs out of
   time ends as `timed_out`.
 - Results are kept with the task: read them later with `GET /v1/tasks/{task}`.

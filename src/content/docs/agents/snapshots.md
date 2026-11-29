@@ -7,14 +7,15 @@ A snapshot captures a running sandbox: its disk and its memory, so processes, op
 loaded models are all there when you start from it.
 
 ```python
+import tensorbase as tb
+
 sbx = tb.Sandbox.create()
 sbx.exec("pip install torch transformers", timeout=600)
-sbx.exec("python -c 'import torch'")      # warm the import cache
 
 snap = sbx.snapshot(name="torch-ready")
 sbx.delete()
 
-# Later, as often as you like: each starts warm, with everything installed.
+# Later, as often as you like: each starts with the installed packages.
 worker = tb.Sandbox.create(from_snapshot=snap["id"])
 ```
 

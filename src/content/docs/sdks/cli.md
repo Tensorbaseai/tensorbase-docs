@@ -52,9 +52,13 @@ tb webhook events                          event types you can subscribe to
 tb webhook callback-secret [--rotate]      the secret that signs task callbacks
 tb sandbox [create [IMAGE] | exec ID CMD | rm ID]
 tb desktop [create [NAME] | rm ID]
+tb github [deploy REPO | inspect REPO | links | runs | redeploy LINK | unlink LINK]
+                                           deploy and manage GitHub repositories
 tb usage                                   this month's usage
 tb version
 ```
 
 `TB_API_KEY`, `TB_WORKSPACE` and `TB_API_URL` override what `tb login` saved in
 `~/.config/tensorbase/config.json`.
+
+See [GitHub deployments](/compute/github-deployments/) for repository deployments and previews.

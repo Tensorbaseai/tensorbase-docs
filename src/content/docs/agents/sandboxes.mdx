@@ -30,10 +30,13 @@ await sbx.delete();
 </TabItem>
 <TabItem label="CLI">
 ```sh
-tb sandbox create tensorbase/sandbox:python3.12     # prints the sandbox ID
-tb sandbox exec sbx_abc123 python -c 'print(2**64)'
+tb sandbox create tensorbase/sandbox:python3.12     # prints the new sandbox as JSON
+tb sandbox exec sbx_abc123 python /work/solution.py
 tb sandbox rm sbx_abc123
 ```
+
+The CLI joins its arguments into one command string that runs through `/bin/sh -lc`; escape any
+quotes the command needs so they reach the remote shell.
 </TabItem>
 </Tabs>
 
@@ -52,6 +55,8 @@ boots in about half a second once its image is cached on the server.
 <Param name="from_snapshot" type="str">Start from a [snapshot](/agents/snapshots/).</Param>
 <Param name="name, labels" type="str, dict">For your own bookkeeping; labels show in the console.</Param>
 
+For a complete first example, see [Run code in a sandbox](/start/sandbox-quickstart/).
+
 ## Working with a sandbox
 
 ```python
@@ -65,7 +70,9 @@ url = sbx.expose(3000)                   # https://sbx-<id>-3000.tensorbase.run
 ```
 
 `exec` runs the command with `/bin/sh -lc` and returns its exit code, stdout and stderr. Each
-stream keeps its first 32 MiB and the result says `truncated`; write large output to a file.
+stream keeps its first 4 MiB and the result says `truncated`; write large output to a file.
+
+For command results, input and file examples, see [Sandbox commands and files](/agents/sandbox-commands-files/).
 
 ## Networking
 

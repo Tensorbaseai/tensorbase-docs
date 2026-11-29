@@ -11,7 +11,6 @@ twice.
 import os
 
 import tensorbase as tb
-from PIL import Image
 
 app = tb.App("media")
 photos = tb.Volume("photos", "/photos")
@@ -22,6 +21,8 @@ image = tb.Image(python_packages=["pillow"])
 @app.task_queue(image=image, cpu=1, memory=512, volumes=[photos, thumbs],
                 retries=2, timeout=120, max_containers=20)
 def thumbnail(name: str) -> dict:
+    from PIL import Image
+
     name = os.path.basename(name)              # the volumes hold a flat folder
     out = os.path.splitext(name)[0] + ".jpg"
     with Image.open(f"/photos/original/{name}") as im:
@@ -34,9 +35,9 @@ def thumbnail(name: str) -> dict:
 Deploy it, then put the photos in a volume:
 
 ```sh
-tb deploy media.py
 tb volume create photos
 tb volume create thumbs
+tb deploy media.py
 tb volume put photos ./photos original         # files land in the volume at original/
 ```
 

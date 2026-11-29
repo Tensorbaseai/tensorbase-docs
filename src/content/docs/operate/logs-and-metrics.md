@@ -16,7 +16,7 @@ tb logs img_abc123             # an image build
 ```
 
 Resources you can follow: deployments (`dep_…` or `app/name`), containers (`ctr_…`), tasks
-(`tsk_…`), image builds (`img_…`) and sandboxes (`sbx_…`).
+(`tsk_…`), image builds (`img_…`), GitHub runs (`ghr_…`) and sandboxes (`sbx_…`).
 
 Over HTTP, logs are a server-sent event stream with one JSON line per event:
 

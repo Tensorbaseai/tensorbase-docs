@@ -24,7 +24,10 @@ curl https://gateway.tensorbase.ai/v1/pricing
 ## Credits
 
 Usage is charged against your TensorId credits, the same credits other Tensorbase products use.
-When a workspace has no credits left, new work is refused with `402 RESOURCE_EXHAUSTED`.
+When the balance is exhausted, starting serverless containers is refused. Additional balance and
+spend-cap enforcement depends on the deployment configuration; when enabled, it can also refuse
+new work with `402 RESOURCE_EXHAUSTED` and suspend running work after a grace period. Check the
+workspace billing status in the console.
 
 ## Seeing your usage
 

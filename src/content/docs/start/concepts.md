@@ -22,6 +22,7 @@ a **deployment**, named `app/function` (for example `hello/square`). A deploymen
 | `asgi` | `@app.asgi` | HTTPS at its URL, with your own routes |
 | `task_queue` | `@app.task_queue` | `.spawn()`, `tb run`, `POST /v1/deployments/{id}/tasks` |
 | `schedule` | `@app.schedule("cron")` | Its cron expression |
+| `service` | GitHub deployment | HTTPS at its URL |
 | `edge_worker` | `tb deploy worker.js` | HTTPS at its URL or your own route |
 
 Each `tb deploy` creates a new **version** of every deployment it changes. Earlier versions are

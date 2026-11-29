@@ -24,14 +24,14 @@ export const tabs = [
     label: 'Documentation',
     link: '/',
     sidebar: [
-      { label: 'Get started', items: ['index', 'start/quickstart', 'start/concepts', 'start/authentication'] },
+      { label: 'Get started', items: ['index', 'start/quickstart', 'start/sandbox-quickstart', 'start/concepts', 'start/authentication'] },
       {
         label: 'Compute',
-        items: ['compute/functions', 'compute/endpoints', 'compute/task-queues', 'compute/schedules', 'compute/edge-workers', 'compute/images', 'compute/secrets', 'compute/scaling'],
+        items: ['compute/functions', 'compute/endpoints', 'compute/github-deployments', 'compute/deployments', 'compute/task-queues', 'compute/schedules', 'compute/edge-workers', 'compute/images', 'compute/secrets', 'compute/scaling'],
       },
-      { label: 'Agents', items: ['agents/sandboxes', 'agents/desktops', 'agents/computer-use', 'agents/snapshots'] },
+      { label: 'Agents', items: ['agents/sandboxes', 'agents/sandbox-commands-files', 'agents/desktops', 'agents/computer-use', 'agents/snapshots'] },
       { label: 'Storage', items: ['storage/volumes'] },
-      { label: 'Operate', items: ['operate/logs-and-metrics', 'operate/webhooks', 'operate/pricing-and-usage', 'operate/limits', 'operate/security', 'operate/status'] },
+      { label: 'Operate', items: ['operate/logs-and-metrics', 'operate/webhooks', 'operate/pricing-and-usage', 'operate/limits', 'operate/troubleshooting', 'operate/security', 'operate/status'] },
       { label: 'Examples', items: ['examples', 'examples/image-pipeline', 'examples/agent-sandbox', 'examples/nightly-report'] },
     ],
   },

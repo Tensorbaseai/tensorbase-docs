@@ -59,7 +59,9 @@ curl -X POST https://gateway.tensorbase.ai/v1/deployments/$DEP:invoke \
 </TabItem>
 </Tabs>
 
-Arguments and results travel as JSON. `.map()` spreads tuples as positional arguments and dicts as
+Arguments and results travel as JSON. `map` defaults to at most 32 client-side workers;
+`max_workers` changes that limit and `return_exceptions=True` returns errors in the result list.
+For a task handle, `task.status` reflects the last response; call `task.refresh()` for an update. `.map()` spreads tuples as positional arguments and dicts as
 keyword arguments. An exception in your function is raised on the caller's side as
 `tb.RemoteError`, with the original type and traceback.
 

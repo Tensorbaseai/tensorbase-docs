@@ -120,8 +120,9 @@ speed. Copies and the stored volume are kept in step:
 
 </Steps>
 
-Workloads on the same server share one copy, so they see each other's writes immediately. Across
-servers a volume behaves like a shared folder with a short delay, not like a disk:
+Container workloads on the same server share a copy. Sandboxes and desktops use separate VM disks,
+so their changes follow the synchronization behavior below. Across servers, synchronization is
+eventual; a volume is not a transactional shared filesystem:
 
 - When two writers change the same file, the last commit wins. Write to different files, for
   example one output file per task, and you never lose a write.

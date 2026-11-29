@@ -32,6 +32,7 @@ export const tabs = [
       { label: 'Agents', items: ['agents/sandboxes', 'agents/desktops', 'agents/computer-use', 'agents/snapshots'] },
       { label: 'Storage', items: ['storage/volumes'] },
       { label: 'Operate', items: ['operate/logs-and-metrics', 'operate/webhooks', 'operate/pricing-and-usage', 'operate/limits', 'operate/security', 'operate/status'] },
+      { label: 'Examples', items: ['examples', 'examples/image-pipeline', 'examples/agent-sandbox', 'examples/nightly-report'] },
     ],
   },
   {

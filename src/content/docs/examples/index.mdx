@@ -1,0 +1,21 @@
+---
+title: Examples
+description: Complete, runnable programs that combine functions, task queues, volumes, sandboxes and schedules.
+---
+
+import { Card, Cards } from '../../../components';
+
+Each example is a complete program: deploy it, run it, and change it. They build on the
+[quickstart](/start/quickstart/), and every call they use is documented on the feature pages.
+
+<Cards cols={2}>
+  <Card title="Batch images with a task queue" icon="list-format" href="/examples/image-pipeline/">
+    Resize a folder of photos in parallel, with retries, and keep the output in a volume.
+  </Card>
+  <Card title="Run agent-written code in a sandbox" icon="seti:shell" href="/examples/agent-sandbox/">
+    Execute untrusted Python in a microVM, then snapshot the warm environment for the next run.
+  </Card>
+  <Card title="A nightly report" icon="seti:clock" href="/examples/nightly-report/">
+    Run a function on a cron schedule and read its output from a volume.
+  </Card>
+</Cards>

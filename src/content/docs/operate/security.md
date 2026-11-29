@@ -19,6 +19,7 @@ dependencies. Every workload is isolated as if it were hostile.
 - Workloads reach the public internet only: never private networks, cloud metadata services,
   other tenants or the servers they run on.
 - Sandboxes and desktops can be limited further with `egress="allowlist"` or `"none"`.
+  Allowlists filter resolved IP addresses, not domain names or URLs; see [sandbox networking](/agents/sandboxes/#networking).
 - Workload URLs live under `tensorbase.run`, a separate domain from `tensorbase.ai`, so a workload
   can never read your Tensorbase session.
 

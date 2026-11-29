@@ -65,19 +65,47 @@ url = sbx.expose(3000)                   # https://sbx-<id>-3000.tensorbase.run
 ```
 
 `exec` runs the command with `/bin/sh -lc` and returns its exit code, stdout and stderr. Each
-stream keeps its first 32 MiB and the result says `truncated`; write large output to a file. Ports you expose need a workspace
-API key unless you pass `public=True`.
+stream keeps its first 32 MiB and the result says `truncated`; write large output to a file.
 
 ## Networking
 
-Sandboxes reach the public internet only, even with `egress="open"`: never private networks, cloud
-metadata services or our infrastructure.
+```python
+sbx = tb.Sandbox.create(
+    egress="allowlist",
+    allow=["pypi.org", "files.pythonhosted.org"],
+)
+```
 
-| `egress` | Reaches |
+| `egress` | Outbound access |
 | --- | --- |
-| `"open"` | The public internet |
-| `"allowlist"` | Only the hosts and CIDRs in `allow`, for example `allow=["pypi.org", "files.pythonhosted.org"]` |
-| `"none"` | Nothing |
+| `"open"` (default) | Public IPv4 destinations |
+| `"allowlist"` | The IPv4 addresses or CIDRs in `allow` and addresses resolved from the listed names |
+| `"none"` | No network interface or outbound access |
+
+Private and special-purpose addresses, including cloud metadata, remain blocked in every mode.
+IPv6 is not available. An allowlist accepts up to 64 entries. Names are resolved to IPv4 addresses
+when the sandbox network is created; DNS changes are not followed automatically. A `*.` prefix
+is removed before lookup: it does not match subdomains. Allowing a name permits connections to its
+resolved IP addresses, including other services sharing those addresses. It does not filter HTTP
+hosts or URLs. Configured DNS resolvers can still receive DNS queries in allowlist mode.
+
+If a name cannot be resolved when the network is created, setup fails. If a service changes IP
+addresses or uses additional hosts, update the allowlist and create a new sandbox. Package
+installers often need more than one host, as in the example above.
+
+### Preview ports
+
+```python
+url = sbx.expose(3000)  # private by default
+# curl -H "Authorization: Bearer $TB_API_KEY" "$URL"
+```
+
+The sandbox must have an HTTP server listening on the port. Private previews require a bearer
+credential with at least viewer access to the workspace. Tensorbase removes the authorization
+header before forwarding the request to your server. `sbx.expose(3000, public=True)` makes the
+port accessible without that credential; use your own application authentication if needed.
+A preview request wakes a paused sandbox. The preview relay is independent of outbound networking,
+so an exposed port can work even with `egress="none"`. A sandbox can expose up to 32 ports.
 
 ## Pause and resume
 

@@ -24,6 +24,7 @@ See them under **Settings** in the console; contact us to raise them.
 | Volume size / file size / entries | 100 GiB / 5 GiB / 200,000 |
 | Volumes per workload | 8 |
 | Sandbox `ttl` | 10 seconds to 30 days |
+| Sandbox exposed ports / allowlist entries | 32 / 64 |
 | Labels / secrets per sandbox | 64 / 64 |
 
 GPUs are not available yet. Requests that ask for one get `400 GPU_UNAVAILABLE`.

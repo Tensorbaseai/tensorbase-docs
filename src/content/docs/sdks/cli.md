@@ -29,7 +29,7 @@ tb serve app.py[:function] | worker.js     dev deployment that redeploys on ever
 tb apps | tb deployments APP               list apps and deployments
 tb invoke DEPLOYMENT [JSON | ARGS…]        call a function (DEPLOYMENT = dep_… or app/name)
 tb run DEPLOYMENT [JSON | ARGS…]           enqueue a task and wait for its result
-tb logs RESOURCE [-f]                      logs of dep_…, app/name, ctr_…, tsk_…, img_…, sbx_…, dsk_…, db_…
+tb logs RESOURCE [-f]                      logs of dep_…, app/name, ctr_…, tsk_…, img_…, sbx_…, dsk_…, db_…, ghr_…, ghj_…
 tb stop|start|rm DEPLOYMENT                scale to zero and stop, start again, delete
 
 tb volume                                  list volumes
@@ -70,6 +70,9 @@ tb desktop [create [NAME] [--allow HOST… | --block] | rm ID]
 tb desktop network ID [--open | --block | --allow HOST…] | forward ID [LOCAL:]PORT
 tb github [deploy REPO | inspect REPO | links | runs | redeploy LINK | unlink LINK]
                                            deploy and manage GitHub repositories
+tb github runners [enable | disable | set [--max N] [--public | --private-only] [--repo R… | --all-repos]]
+                                           GitHub Actions jobs on Tensorbase runners
+tb github jobs [--active] [--repo R] | jobs cancel JOB
 tb usage                                   this month's usage
 tb version
 ```

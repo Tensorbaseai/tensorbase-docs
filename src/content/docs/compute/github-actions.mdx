@@ -1,0 +1,134 @@
+---
+title: GitHub Actions runners
+description: Run GitHub Actions jobs on fresh Tensorbase VMs with Docker. Change one line of a workflow; pay per second.
+---
+
+import { Steps, Tabs, TabItem } from '../../../components';
+
+Run your workflow jobs on Tensorbase instead of GitHub's runners. Each job gets its own fresh
+Ubuntu 24.04 microVM with Docker, in the size you ask for, and the VM is deleted when the job ends.
+
+```yaml title=".github/workflows/ci.yml"
+jobs:
+  test:
+    runs-on: tensorbase-4vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+```
+
+## Set it up
+
+<Steps>
+
+1. **Connect GitHub.** A workspace admin installs the Tensorbase GitHub App on your personal account
+   or organization, in the console under **Settings → GitHub**, and picks the repositories it may
+   see. If it is already connected for [deployments](/compute/github-deployments/), accept the new
+   permissions GitHub asks for (runners need **Self-hosted runners** on organizations, or
+   **Administration** on personal accounts).
+
+2. **Turn runners on** for the workspace:
+
+   ```sh
+   tb github runners enable
+   ```
+
+   One workspace per GitHub account runs its jobs, and is billed for them.
+
+3. **Change `runs-on`** in a workflow to a Tensorbase label and push. The job shows up in
+   `tb github jobs` and runs within a few seconds of a VM booting.
+
+</Steps>
+
+## Sizes
+
+| `runs-on` | vCPU | Memory | Disk |
+| --- | --- | --- | --- |
+| `tensorbase-2vcpu-ubuntu-2404` | 2 | 8 GiB | 50 GiB |
+| `tensorbase-4vcpu-ubuntu-2404` | 4 | 16 GiB | 50 GiB |
+| `tensorbase-8vcpu-ubuntu-2404` | 8 | 32 GiB | 50 GiB |
+| `tensorbase-16vcpu-ubuntu-2404` | 16 | 64 GiB | 50 GiB |
+
+The `-ubuntu-2404` suffix is optional (`tensorbase-8vcpu` works), and plain `tensorbase` is the
+2 vCPU size. Use a single Tensorbase label; other labels you add, such as `self-hosted`, are
+fine.
+
+## The machine
+
+- **Ubuntu 24.04**, x86-64, a fresh VM for every job: nothing carries over from the last one.
+- **Docker** and Docker Compose, with networking, so `services:` containers, `docker build` and
+  container actions work.
+- Git, Git LFS, curl, jq, build-essential, Python 3 and the usual archive tools. `actions/setup-*`
+  (Node, Python, Go, Java, …) install other versions as on GitHub's runners.
+- The job runs as `runner` with passwordless `sudo`.
+- Outbound internet access, as for any workload: private networks and cloud metadata stay
+  unreachable. See [Outbound traffic](/networking/egress/).
+
+```yaml
+jobs:
+  integration:
+    runs-on: tensorbase-8vcpu-ubuntu-2404
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r requirements.txt && pytest
+        env: { DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/postgres' }
+      - run: docker build -t app:${{ github.sha }} .
+```
+
+## Settings
+
+```sh
+tb github runners                                  # on or off, sizes, how many are busy
+tb github runners set --max 20                     # runners at once (1–100, default 10)
+tb github runners set --repo acme/shop --repo acme/api   # only these repositories
+tb github runners set --all-repos
+tb github runners set --public                     # also public repositories (off by default)
+tb github runners disable
+```
+
+**Public repositories are off by default.** On a public repository, anyone who can open a pull
+request could run jobs on your bill, limited only by GitHub's approval rules for outside
+contributors. Turn them on only if you accept that.
+
+## See what runs
+
+```sh
+tb github jobs                 # recent jobs: status, size, time, why one waits
+tb github jobs --active
+tb logs ghj_8f2k1m4q9x -f      # the runner's log: Docker start, job start and end
+tb github jobs cancel ghj_8f2k1m4q9x
+```
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Waiting to start; `error` says why when it waits (all runners busy, no balance) |
+| `starting` | The runner is registered and its VM is booting |
+| `idle` | The runner is online, waiting for GitHub to hand it the job |
+| `running` | The job is running |
+| `completed` | Done; `conclusion` is GitHub's (`success`, `failure`, …) |
+| `failed`, `cancelled` | The runner could not start, timed out, or was stopped |
+| `refused` | The settings do not allow this repository (a public one, or not in the list) |
+
+GitHub hands queued jobs to any runner with matching labels, so a runner started for one job may
+run another job with the same labels; the job list shows the one it ran.
+
+## Limits and billing
+
+- A job runs for at most 6 hours. A runner that gets no job within 5 minutes is stopped.
+- Up to `max_concurrent` runners at once; further jobs wait in GitHub's queue.
+- Billed per second of VM time, from boot to shutdown, by vCPU and memory. See
+  [Pricing and usage](/operate/pricing-and-usage/). A workspace without balance gets no new runners,
+  and running ones stop with the rest of its work.
+
+## Over the API
+
+`GET`/`PUT /v1/workspaces/{workspace}/github/runners` and `GET
+/v1/workspaces/{workspace}/github/runner-jobs`; see the
+[API reference](/api-reference/github/get-github-runners/).

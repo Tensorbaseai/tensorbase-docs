@@ -52,3 +52,8 @@ files; non-regular entries such as symlinks are rejected, so a repository contai
 before the build, and Git LFS files arrive as pointer files. If a build fails, inspect its run log
 and check that the working directory contains the required files. For deployments from your own CI,
 use a workspace API key and `tb deploy`; see [Authentication](/start/authentication/).
+
+## Run your CI on Tensorbase too
+
+The same GitHub connection can run your workflow jobs on Tensorbase VMs with Docker: set
+`runs-on: tensorbase-4vcpu-ubuntu-2404`. See [GitHub Actions runners](/compute/github-actions/).

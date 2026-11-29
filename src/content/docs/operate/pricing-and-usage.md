@@ -10,6 +10,7 @@ You pay for what runs, by the second, and for what you store:
 | Containers (functions, endpoints, task queues, schedules) | Per second, by vCPU and memory, while a container runs |
 | Sandboxes and desktops | Per second while running; a paused sandbox or sleeping desktop costs only its storage |
 | Databases | Per second while running, by vCPU and memory; a stopped database costs only its volume |
+| GitHub Actions runners | Per second of VM time, by vCPU and memory, from boot to shutdown |
 | Edge workers | Per million requests |
 | Volumes | Per GB-hour of the files stored |
 | Snapshots | Per GB-hour |

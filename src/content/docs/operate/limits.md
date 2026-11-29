@@ -29,6 +29,8 @@ See them under **Settings** in the console; contact us to raise them.
 | Bucket mounts per deployment | 8 |
 | Database size | 0.25–16 vCPUs, 256 MiB–64 GiB memory; data up to the volume size limit |
 | Connections per database | 500 at once |
+| GitHub Actions runners at once | `max_concurrent`, 1–100 (default 10) |
+| GitHub Actions job | 6 hours; a runner without a job stops after 5 minutes |
 | Database idle timeout | 60 seconds to 7 days (default 300) |
 | Labels / secrets per sandbox | 64 / 64 |
 

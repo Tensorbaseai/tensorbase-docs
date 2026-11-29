@@ -11,7 +11,7 @@ info:
     - Billing: work that costs money (creating, waking or resuming machines, invocations and requests to
       deployments) gets **402** `RESOURCE_EXHAUSTED` when the workspace's balance is used up or it reached
       its monthly spend cap. `Workspace.billing` shows the state in advance.
-    - IDs are prefixed: wsp_ app_ dep_ ver_ img_ vol_ sec_ key_ tsk_ inv_ sbx_ dsk_ ctr_ pool_ node_ ghl_ ghr_ db_.
+    - IDs are prefixed: wsp_ app_ dep_ ver_ img_ vol_ sec_ key_ tsk_ inv_ sbx_ dsk_ ctr_ pool_ node_ ghl_ ghr_ ghj_ db_.
     - Environment values may reference managed databases: `${{db.NAME.DATABASE_URL}}` (also REDIS_URL, URL, HOST, PORT, USER,
       PASSWORD, DATABASE). References are checked when saved and resolved when a container or machine starts.
     - Lists are cursor-paged: `?limit=&cursor=` → `{"items": [...], "next_cursor": "…"|null}`.
@@ -42,7 +42,7 @@ tags:
   - name: observability
   - name: webhooks
   - name: github
-    description: Deploy GitHub repositories, redeploy on push, wait for CI, pull request previews
+    description: Deploy GitHub repositories, redeploy on push, wait for CI, pull request previews, and run GitHub Actions jobs on Tensorbase runners
 paths:
   /v1/workspaces/{workspace}/github:
     parameters:
@@ -452,6 +452,136 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GithubRun"
+  /v1/workspaces/{workspace}/github/runners:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: getGithubRunners
+      summary: Get GitHub Actions runner settings
+      description: Whether jobs whose `runs-on` asks for a Tensorbase label (`tensorbase-4vcpu-ubuntu-2404`, …) run in this workspace, the sizes, and how many runners are busy.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRunnerSettings"
+    put:
+      tags:
+        - github
+      operationId: updateGithubRunners
+      summary: Update GitHub Actions runner settings
+      description: "Workspace admins. Enabling needs GitHub connected with the App's runner permission (organizations: Self-hosted runners; personal accounts: Administration), and only one workspace per GitHub account (409 otherwise)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GithubRunnerSettingsUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRunnerSettings"
+  /v1/workspaces/{workspace}/github/runner-jobs:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - github
+      operationId: listGithubRunnerJobs
+      summary: List GitHub Actions jobs on Tensorbase runners
+      description: Newest first. Each item is one runner VM started for a queued job; `error` says why a job is waiting or was refused.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - active
+              - queued
+              - starting
+              - idle
+              - running
+              - completed
+              - failed
+              - cancelled
+              - refused
+        - name: repository
+          in: query
+          schema:
+            type: string
+            example: acme/shop
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GithubRunnerJob"
+                  next_cursor:
+                    type:
+                      - string
+                      - "null"
+  /v1/github/runner-jobs/{job}:
+    parameters:
+      - name: job
+        in: path
+        required: true
+        description: ghj_ id
+        schema:
+          type: string
+    get:
+      tags:
+        - github
+      operationId: getGithubRunnerJob
+      summary: Get a runner job
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRunnerJob"
+  /v1/github/runner-jobs/{job}:cancel:
+    parameters:
+      - name: job
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - github
+      operationId: cancelGithubRunnerJob
+      summary: Stop a runner
+      description: Stops and deletes the runner's VM. A job it was running fails on GitHub.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubRunnerJob"
   /v1/github/callback:
     get:
       tags:
@@ -3531,6 +3661,160 @@ components:
         - failed
         - cancelled
         - skipped
+    GithubRunnerSize:
+      type: object
+      properties:
+        label:
+          type: string
+          example: tensorbase-4vcpu-ubuntu-2404
+        vcpus:
+          type: integer
+        cpu_millicores:
+          type: integer
+        memory_mib:
+          type: integer
+        disk_mib:
+          type: integer
+    GithubRunnerSettings:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        max_concurrent:
+          type: integer
+          default: 10
+          description: Runners at once; further jobs wait
+        public_repositories:
+          type: boolean
+          default: false
+          description: Also run jobs of public repositories (anyone who can open a pull request can then spend the workspace's balance, subject to GitHub's approval rules)
+        repositories:
+          type: array
+          items:
+            type: string
+          description: owner/name; empty = every repository the App can access
+        sizes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GithubRunnerSize"
+        image:
+          type: string
+          example: tensorbase/runner:ubuntu-24.04
+        active:
+          type: integer
+          description: Runners starting or running
+        queued:
+          type: integer
+        connected:
+          type: boolean
+          description: GitHub is connected to the workspace
+        can_register:
+          type:
+            - boolean
+            - "null"
+          description: The App has the permission to register runners (null when unknown)
+        updated_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    GithubRunnerSettingsUpdate:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        max_concurrent:
+          type: integer
+          minimum: 1
+          maximum: 100
+        public_repositories:
+          type: boolean
+        repositories:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+    GithubRunnerJob:
+      type: object
+      properties:
+        id:
+          type: string
+          example: ghj_8f2k1m4q9x
+        workspace_id:
+          type: string
+        repository:
+          type: string
+        workflow:
+          type: string
+        job_name:
+          type: string
+        github_job_id:
+          type: integer
+        github_run_id:
+          type: integer
+        url:
+          type: string
+          description: The job on GitHub
+        head_branch:
+          type: string
+        head_sha:
+          type: string
+        sender:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        size:
+          $ref: "#/components/schemas/GithubRunnerSize"
+        status:
+          type: string
+          enum:
+            - queued
+            - starting
+            - idle
+            - running
+            - completed
+            - failed
+            - cancelled
+            - refused
+          description: idle = the runner is online and waiting for GitHub to hand it a job
+        conclusion:
+          type: string
+          description: "GitHub's conclusion: success, failure, cancelled, …"
+        error:
+          type: string
+          description: Why it waits, was refused or failed
+        runner_name:
+          type:
+            - string
+            - "null"
+        ran_job_name:
+          type: string
+          description: The job the runner ran (GitHub may give it another queued job with the same labels)
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        job_started_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        finished_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        duration_seconds:
+          type:
+            - number
+            - "null"
+          description: VM time so far (billed per second)
     GithubRun:
       type: object
       required:

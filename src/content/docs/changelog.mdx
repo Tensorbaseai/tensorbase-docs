@@ -6,6 +6,11 @@ tableOfContents: false
 
 ## November 29, 2026
 
+**GitHub Actions runners.** Set `runs-on: tensorbase-4vcpu-ubuntu-2404` and the job runs on a
+fresh Ubuntu 24.04 VM with Docker, in 2, 4, 8 or 16 vCPU sizes, billed per second. Turn it on with
+`tb github runners enable` once GitHub is connected. See
+[GitHub Actions runners](/compute/github-actions/).
+
 **Networking for every workload.** Functions, endpoints, task queues, schedules and services take an
 egress policy too, not only sandboxes and desktops. Allow lists accept host names and wildcards
 (`*.pythonhosted.org`), matched on the TLS server name or HTTP `Host` so DNS changes are followed,

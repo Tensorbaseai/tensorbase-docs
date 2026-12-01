@@ -113,3 +113,26 @@ where it was. Pause and resume by hand with `sbx.pause()` and `sbx.resume()`.
 | `stopping`, `stopped` | Shut down (for example after its `ttl`) |
 | `failed` | Could not start; `status_message` says why |
 | `deleting` | Being deleted |
+
+## Persistent sandboxes and processes
+
+```python
+box = tb.Sandbox.create(image="ubuntu:24.04", persistent=True)
+box.spawn("python -m http.server 8000", name="web", service=True)
+box.stop()
+box.start()
+```
+
+A persistent sandbox keeps its root disk across stop and start. A service starts on every boot.
+Use `box.exec_stream(...)` for streamed output, `box.search(...)` to search files, and
+`box.fork()` to create a running copy. `tb ssh sbx_…` opens an SSH session;
+`tb ssh --config sbx_…` prints configuration for SSH clients.
+
+Credentials can be bound to HTTPS hosts. The sandbox receives a placeholder, and Tensorbase
+substitutes the secret in requests to the configured hosts. Rotations apply within 30 seconds.
+
+```python
+sbx = tb.Sandbox.create(credentials=[{
+    "secret": "OPENAI_KEY", "env": "OPENAI_API_KEY", "hosts": ["api.openai.com"]
+}])
+```

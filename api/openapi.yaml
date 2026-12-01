@@ -43,6 +43,12 @@ tags:
   - name: webhooks
   - name: github
     description: Deploy GitHub repositories, redeploy on push, wait for CI, pull request previews, and run GitHub Actions jobs on Tensorbase runners
+  - name: queues
+    description: Distributed queues and dicts shared by functions, sandboxes and programs
+  - name: compute
+    description: Compute pools of a workspace (its own servers) and capacity tiers
+  - name: mcp
+    description: The Model Context Protocol server for agents
 paths:
   /v1/workspaces/{workspace}/github:
     parameters:
@@ -1197,7 +1203,10 @@ paths:
         - invocations
       operationId: invokeFunction
       summary: Invoke a function
-      description: Synchronous call of a `function` deployment (Lambda-style). Payloads over 6 MiB go through an upload.
+      description: |
+        Synchronous call of a `function` deployment (Lambda-style). Payloads over 6 MiB go through an upload.
+        With `stream: true` the answer is `application/x-ndjson`: one `InvokeStreamEvent` per line, an `item` for each
+        value the function yields (a function that returns gives one item), then a `done` or `error` event.
       requestBody:
         required: true
         content:
@@ -1211,6 +1220,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Invocation"
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/InvokeStreamEvent"
+  /v1/deployments/{deployment}/shell:
+    parameters:
+      - $ref: "#/components/parameters/deployment"
+    get:
+      tags:
+        - deployments
+      operationId: deploymentShell
+      summary: Open a shell in a new container of the deployment
+      description: |
+        A WebSocket (subprotocol `tensorbase.pty`) attached to a shell in a PTY, in a new container of a Python deployment
+        with its image, code (/code), environment, secrets, volumes, buckets and egress policy. Binary messages carry
+        terminal bytes both ways. Text messages are JSON control messages: `{"resize": [cols, rows]}` from the client,
+        `{"exit": code}` from the shell before it closes. The container is stopped when the WebSocket closes and is billed
+        like the deployment's containers while it runs. Needs the developer role (the shell sees the secrets). `tb shell`.
+      parameters:
+        - name: cols
+          in: query
+          schema:
+            type: integer
+            default: 80
+        - name: rows
+          in: query
+          schema:
+            type: integer
+            default: 24
+        - name: term
+          in: query
+          schema:
+            type: string
+            default: xterm-256color
+        - name: command
+          in: query
+          description: Run this command (sh -c) instead of an interactive login shell
+          schema:
+            type: string
+      responses:
+        "101":
+          description: Switching protocols (WebSocket)
+        "400":
+          description: Not a WebSocket request, or not a Python deployment
   /v1/deployments/{deployment}/tasks:
     parameters:
       - $ref: "#/components/parameters/deployment"
@@ -1393,6 +1445,7 @@ paths:
         - sandboxes
       operationId: execSandbox
       summary: Run a command in a sandbox
+      description: "With `stream: true` (VM sandboxes) the output comes as NDJSON `ProcessOutputEvent`s while the command runs; the last event carries `exit_code`."
       requestBody:
         required: true
         content:
@@ -1406,6 +1459,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExecResult"
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/ProcessOutputEvent"
   /v1/sandboxes/{sandbox}:pause:
     parameters:
       - $ref: "#/components/parameters/sandbox"
@@ -1460,6 +1516,323 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Snapshot"
+  /v1/sandboxes/{sandbox}:stop:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+    post:
+      tags:
+        - sandboxes
+      summary: Stop a persistent sandbox
+      operationId: stopSandbox
+      description: Powers the VM off and frees its CPU and memory; the root disk stays on its server. Persistent sandboxes only (409 otherwise).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sandbox"
+  /v1/sandboxes/{sandbox}:start:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - $ref: "#/components/parameters/waitSeconds"
+    post:
+      tags:
+        - sandboxes
+      summary: Start a stopped persistent sandbox
+      operationId: startSandbox
+      description: Boots it from its root disk on the server that holds it (services start again). A paused sandbox is resumed.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sandbox"
+  /v1/sandboxes/{sandbox}:fork:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - $ref: "#/components/parameters/waitSeconds"
+    post:
+      tags:
+        - sandboxes
+      operationId: forkSandbox
+      summary: Fork a sandbox
+      description: Snapshots a running sandbox (memory and disks) and starts a copy from the snapshot on the same server. The copy keeps the source's settings and credential bindings.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                persistent:
+                  type: boolean
+                  description: "Default: as the source"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sandbox"
+  /v1/sandboxes/{sandbox}/processes:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+    get:
+      tags:
+        - sandboxes
+      operationId: listSandboxProcesses
+      summary: List background processes
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Process"
+    post:
+      tags:
+        - sandboxes
+      operationId: startSandboxProcess
+      summary: Start a background process
+      description: "Starts a command in the background (VM sandboxes). Services (`service: true`) restart when they exit and start again on every boot of a persistent sandbox, like systemd units."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProcessStart"
+      responses:
+        "201":
+          description: Started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Process"
+  /v1/sandboxes/{sandbox}/processes/{process}:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - name: process
+        in: path
+        required: true
+        description: Process id or name
+        schema:
+          type: string
+    get:
+      tags:
+        - sandboxes
+      operationId: getSandboxProcess
+      summary: Get a background process
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Process"
+    delete:
+      tags:
+        - sandboxes
+      operationId: deleteSandboxProcess
+      summary: Kill and forget a process
+      description: A service is removed for good.
+      responses:
+        "204":
+          description: Deleted
+  /v1/sandboxes/{sandbox}/processes/{process}/logs:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - name: process
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - sandboxes
+      operationId: sandboxProcessLogs
+      summary: Read a process's output
+      description: NDJSON `ProcessOutputEvent`s from `offset` (the last 8 MiB are kept). With `follow=true` the stream stays open until the process exits; its last event carries `exit_code`.
+      parameters:
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: follow
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Output events
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/ProcessOutputEvent"
+  /v1/sandboxes/{sandbox}/processes/{process}/stdin:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - name: process
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - sandboxes
+      operationId: writeSandboxProcessStdin
+      summary: Write to a process's stdin
+      description: "The process must have been started with `stdin: true`. `eof=true` closes stdin after writing."
+      parameters:
+        - name: eof
+          in: query
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: Written
+  /v1/sandboxes/{sandbox}/processes/{process}:signal:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+      - name: process
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - sandboxes
+      operationId: signalSandboxProcess
+      summary: Signal a process
+      description: TERM, KILL and INT also keep a restarting process from starting again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - signal
+              properties:
+                signal:
+                  type: string
+                  enum:
+                    - TERM
+                    - KILL
+                    - INT
+                    - HUP
+                    - QUIT
+                    - USR1
+                    - USR2
+                    - STOP
+                    - CONT
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Process"
+  /v1/sandboxes/{sandbox}/search:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+    get:
+      tags:
+        - sandboxes
+      operationId: searchSandboxFiles
+      summary: Search files
+      description: Files whose name matches the `name` glob, and/or lines that contain `content` (files up to 8 MiB, at most 1000 results, `.git` and `node_modules` skipped).
+      parameters:
+        - name: path
+          in: query
+          schema:
+            type: string
+            default: /
+        - name: name
+          in: query
+          schema:
+            type: string
+          example: "*.py"
+        - name: content
+          in: query
+          schema:
+            type: string
+        - name: max
+          in: query
+          schema:
+            type: integer
+            maximum: 1000
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchMatch"
+  /v1/sandboxes/{sandbox}/stat:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+    get:
+      tags:
+        - sandboxes
+      operationId: statSandboxFile
+      summary: File metadata
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileInfo"
+  /v1/sandboxes/{sandbox}/ssh:
+    parameters:
+      - $ref: "#/components/parameters/sandbox"
+    get:
+      tags:
+        - sandboxes
+      operationId: sandboxSSH
+      summary: SSH into a sandbox
+      description: |
+        With `Upgrade: websocket` (subprotocol `tensorbase.tcp`): a tunnel to the VM's SSH server, which the guest agent provides
+        in any image (shell, exec, SFTP/scp, local port forwarding to loopback addresses). SSH user authentication is "none":
+        this request is the authentication (developer role). User `root` runs as root, any other name as the image's user.
+        Without an upgrade: the host key, for `known_hosts`. `tb ssh ID` does both.
+      responses:
+        "101":
+          description: Switching protocols (WebSocket)
+        "200":
+          description: Host key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  host_key:
+                    type: string
+                  command:
+                    type: string
   /v1/sandboxes/{sandbox}/ports:
     parameters:
       - $ref: "#/components/parameters/sandbox"
@@ -1789,6 +2162,9 @@ paths:
         - desktops
       operationId: desktopScreenshot
       summary: Take a desktop screenshot
+      description: |
+        Wakes a sleeping desktop, unless `wake=false`: then a desktop that is not running answers 409
+        and stays asleep (dashboard thumbnails). A screenshot never counts as activity.
       parameters:
         - name: width
           in: query
@@ -1797,6 +2173,12 @@ paths:
             type: integer
             minimum: 64
             maximum: 3840
+        - name: wake
+          in: query
+          description: "false: answer 409 instead of waking a sleeping desktop"
+          schema:
+            type: boolean
+            default: true
       responses:
         "200":
           description: PNG
@@ -1805,6 +2187,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        "409":
+          description: The desktop is not running and `wake=false`
   /v1/desktops/{desktop}:exec:
     parameters:
       - $ref: "#/components/parameters/desktop"
@@ -1901,12 +2285,15 @@ paths:
         dropped server-side unless the ticket has `control`. `terminal`: binary messages are keystrokes,
         text messages are JSON `{"type":"resize","cols","rows"}` or `{"type":"input","data"}`; output is
         binary. `cdp`: Chrome DevTools Protocol, browser endpoint (Puppeteer `connect`, Playwright
-        `connectOverCDP`). Viewers keep a desktop from idle sleep.
+        `connectOverCDP`). Viewers keep a desktop from idle sleep. A view-only `vnc` stream does not
+        wake a sleeping desktop (409; wake it first); `vnc` with `control`, `cdp` and `terminal` wake it.
       responses:
         "101":
           description: Switching protocols
         "401":
           description: Missing, used or expired ticket
+        "409":
+          description: View-only vnc stream on a sleeping desktop
   /v1/desktops/{desktop}/activity:
     parameters:
       - $ref: "#/components/parameters/desktop"
@@ -3030,6 +3417,468 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CallbackSecret"
+  /v1/workspaces/{workspace}/queues:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - queues
+      operationId: listQueues
+      summary: List queues
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KVInfo"
+  /v1/workspaces/{workspace}/queues/{name}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    get:
+      tags:
+        - queues
+      operationId: getQueue
+      summary: Get a queue's length
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KVInfo"
+    delete:
+      tags:
+        - queues
+      operationId: deleteQueue
+      summary: Delete a queue
+      responses:
+        "204":
+          description: Deleted
+  /v1/workspaces/{workspace}/queues/{name}/items:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    post:
+      tags:
+        - queues
+      operationId: putQueueItems
+      summary: Put items on a queue
+      description: Appends 1..1000 items (values up to 1 MiB; a queue holds at most 100000). The queue is created on first use and removed after 30 days without a write.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    $ref: "#/components/schemas/KVItem"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  length:
+                    type: integer
+  /v1/workspaces/{workspace}/queues/{name}:get:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    post:
+      tags:
+        - queues
+      operationId: getQueueItems
+      summary: Take items from a queue
+      description: Removes and returns up to `count` items, waiting up to `wait_seconds` for the first one (an empty list when none came).
+      parameters:
+        - name: count
+          in: query
+          schema:
+            type: integer
+            default: 1
+            maximum: 1000
+        - name: wait_seconds
+          in: query
+          schema:
+            type: number
+            default: 0
+            maximum: 60
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KVItem"
+  /v1/workspaces/{workspace}/dicts:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - queues
+      operationId: listDicts
+      summary: List dicts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KVInfo"
+  /v1/workspaces/{workspace}/dicts/{name}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    get:
+      tags:
+        - queues
+      operationId: getDict
+      summary: Get a dict's size
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KVInfo"
+    delete:
+      tags:
+        - queues
+      operationId: deleteDict
+      summary: Delete a dict
+      responses:
+        "204":
+          description: Deleted
+  /v1/workspaces/{workspace}/dicts/{name}/keys:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    get:
+      tags:
+        - queues
+      operationId: listDictKeys
+      summary: List a dict's keys
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+            maximum: 1000
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: string
+                  next_cursor:
+                    type:
+                      - string
+                      - "null"
+  /v1/workspaces/{workspace}/dicts/{name}/item:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+      - name: key
+        in: query
+        required: true
+        description: The key (1..512 bytes; in the query so any characters work)
+        schema:
+          type: string
+    get:
+      tags:
+        - queues
+      operationId: getDictItem
+      summary: Read a key
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KVItem"
+        "404":
+          description: No such key
+    put:
+      tags:
+        - queues
+      operationId: setDictItem
+      summary: Set a key
+      parameters:
+        - name: if_absent
+          in: query
+          description: Only when the key is absent (409 otherwise)
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KVItem"
+      responses:
+        "204":
+          description: Stored
+        "409":
+          description: The key exists (if_absent)
+    delete:
+      tags:
+        - queues
+      operationId: deleteDictItem
+      summary: Remove a key
+      description: Returns the value it had.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KVItem"
+  /v1/workspaces/{workspace}/dicts/{name}:increment:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    post:
+      tags:
+        - queues
+      operationId: incrementDictItem
+      summary: Add to an integer
+      description: Atomically adds `by` (default 1) to the integer under `key` (a missing key counts as 0).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - key
+              properties:
+                key:
+                  type: string
+                by:
+                  type: integer
+                  default: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key:
+                    type: string
+                  value:
+                    type: integer
+  /v1/workspaces/{workspace}/pools:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - compute
+      operationId: listWorkspacePools
+      summary: List the workspace's compute pools
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkspacePool"
+    post:
+      tags:
+        - compute
+      operationId: createWorkspacePool
+      summary: Create a compute pool for your own servers
+      description: Admins. Servers join with a token (createWorkspacePoolJoinToken). The pool runs only this workspace's workloads that name it (`pool` on deployments and sandboxes); their compute is not billed. At most 20 per workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  pattern: ^[a-z][a-z0-9-]{0,62}$
+                drivers:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - runsc
+                      - firecracker
+                      - workerd
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePool"
+  /v1/workspaces/{workspace}/pools/{pool}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - name: pool
+        in: path
+        required: true
+        description: pool_ id or name
+        schema:
+          type: string
+    get:
+      tags:
+        - compute
+      operationId: getWorkspacePool
+      summary: Get a compute pool and its servers
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePool"
+    delete:
+      tags:
+        - compute
+      operationId: deleteWorkspacePool
+      summary: Delete an empty compute pool
+      responses:
+        "204":
+          description: Deleted
+        "409":
+          description: The pool still has servers
+  /v1/workspaces/{workspace}/pools/{pool}/join-tokens:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - name: pool
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - compute
+      operationId: createWorkspacePoolJoinToken
+      summary: Create a token to join a server
+      description: A one-time token and the `tbd worker --join` command that joins a server (root, with runsc and/or KVM) to the pool.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ttl_seconds:
+                  type: integer
+                  default: 3600
+                  maximum: 604800
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  command:
+                    type: string
+                  ca_hash:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+  /v1/workspaces/{workspace}/pools/{pool}/nodes/{node}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - name: pool
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: node
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags:
+        - compute
+      operationId: removeWorkspacePoolNode
+      summary: Remove a server from a pool
+      description: Drains it and marks it gone; it cannot rejoin with its identity.
+      responses:
+        "204":
+          description: Removed
+  /mcp:
+    post:
+      tags:
+        - mcp
+      operationId: mcp
+      summary: MCP server (Streamable HTTP)
+      description: |
+        One JSON-RPC 2.0 message of the Model Context Protocol (revision 2025-06-18; 2025-03-26 and 2024-11-05 accepted) per
+        request, answered with JSON (no event stream). Bearer authentication like the API (a `tbk_` API key, or a TensorId
+        token); tools act with the caller's permissions. Without credentials: 401 with `WWW-Authenticate: Bearer
+        resource_metadata=…` (`/.well-known/oauth-protected-resource`). `tb mcp` serves the same tools on stdio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: JSON-RPC response
+          content:
+            application/json:
+              schema:
+                type: object
+        "202":
+          description: Notification accepted
 webhooks:
   event:
     post:
@@ -3092,6 +3941,20 @@ components:
       name: sandbox
       in: path
       required: true
+      schema:
+        type: string
+    waitSeconds:
+      name: wait_seconds
+      in: query
+      description: Wait up to this long for the machine to run (max 60)
+      schema:
+        type: integer
+        maximum: 60
+    kvName:
+      name: name
+      in: path
+      required: true
+      description: "Queue or dict name: 1-128 of letters, digits, _ . -"
       schema:
         type: string
     desktop:
@@ -3908,6 +4771,8 @@ components:
         memory_mib:
           type: integer
           default: 1024
+          maximum: 8192
+          description: At most 8192 (8 GiB)
         disk_mib:
           type: integer
           default: 10240
@@ -4020,6 +4885,28 @@ components:
           items:
             $ref: "#/components/schemas/BucketMount"
           description: S3 buckets mounted into the containers (not edge workers)
+        memory_snapshot:
+          type: boolean
+          default: false
+          description: |
+            Python kinds: restore containers from a memory snapshot. The first container of a configuration on a node
+            loads the handler and runs its setup hooks (`on_start`, `@tb.enter(snap=True)`), is checkpointed, and later
+            cold starts on that node restore the checkpoint instead of importing and loading again;
+            `@tb.enter(snap=False)` hooks run after every restore. Snapshots stay on their node. A configuration
+            change (code, image, environment, secrets, mounts, resources) takes a new snapshot.
+        capacity:
+          $ref: "#/components/schemas/DeploymentCapacity"
+        pool:
+          type: string
+          description: "A compute pool of the workspace (its own servers): only its servers run the containers, compute is not billed"
+    DeploymentCapacity:
+      type: string
+      enum:
+        - performance
+        - shared
+        - spot
+      default: performance
+      description: "performance: dedicated CPU; shared: CPU overcommitted, cheaper; spot: cheapest, preempted when other work needs the room (use with retries)"
     DeploymentCreate:
       allOf:
         - $ref: "#/components/schemas/DeploymentSpec"
@@ -4090,7 +4977,7 @@ components:
               type:
                 - string
                 - "null"
-              example: https://inference-acme.tensorbase.run
+              example: https://inference-k3m9x2.tensorbase.run
             running_containers:
               type: integer
             last_invoked_at:
@@ -4183,6 +5070,21 @@ components:
           type: string
           format: uri
           description: "Tasks only: receives a signed POST (a `WebhookEvent` of type task.*) when the task finishes, instead of the deployment's callback_url. Signed with the workspace callback secret"
+        method:
+          type: string
+          description: "Class deployments (`@app.cls`): the method to call. Optional when the class has one method"
+        pickle:
+          type: string
+          format: byte
+          description: Base64 of a Python pickle of (args, kwargs), sent instead of args and kwargs (the Python SDK uses it for values JSON cannot carry). Only the container unpickles it
+        accept_pickle:
+          type: boolean
+          default: false
+          description: Let the container answer with result_pickle (or item value_pickle) when the result is not plain JSON
+        stream:
+          type: boolean
+          default: false
+          description: "Invoke only: answer with application/x-ndjson events as a generator yields"
     Invocation:
       type: object
       properties:
@@ -4195,6 +5097,10 @@ components:
             - failed
             - timed_out
         result: {}
+        result_pickle:
+          type: string
+          format: byte
+          description: "With accept_pickle, a result that is not plain JSON: base64 of its Python pickle (result is null)"
         error:
           type:
             - object
@@ -4210,6 +5116,73 @@ components:
           type: integer
         cold_start:
           type: boolean
+        outputs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Output"
+          description: Files the call saved with tb.Output
+    InvokeStreamEvent:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - item
+            - done
+            - error
+        value:
+          description: "item: what the function yielded"
+        value_pickle:
+          type: string
+          format: byte
+          description: "item, with accept_pickle: a value that is not plain JSON, pickled"
+        id:
+          type: string
+          description: "done, error: the invocation id"
+        status:
+          type: string
+          enum:
+            - succeeded
+            - failed
+            - timed_out
+          description: done, error
+        error:
+          type: object
+          properties:
+            type:
+              type: string
+            message:
+              type: string
+            traceback:
+              type: string
+        duration_ms:
+          type: integer
+        cold_start:
+          type: boolean
+        outputs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Output"
+    Output:
+      type: object
+      description: |
+        A file a call saved with `tb.Output.save`, served at `url` (https://files.<apps domain>/<token>/<name>) until
+        `expires_at` to anyone with the URL. Endpoints and ASGI apps must save outputs before their response starts.
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+          format: uri
+        size:
+          type: integer
+        content_type:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
     TaskStatus:
       type: string
       enum:
@@ -4236,6 +5209,10 @@ components:
         attempt:
           type: integer
         result: {}
+        result_pickle:
+          type: string
+          format: byte
+          description: Set instead of result when the task was enqueued with accept_pickle and its result is not plain JSON
         error:
           type:
             - object
@@ -4345,6 +5322,230 @@ components:
           maxItems: 8
           items:
             $ref: "#/components/schemas/VolumeMount"
+        persistent:
+          type: boolean
+          default: false
+          description: "A dev box: the root disk survives :stop and :start (on the server that holds it). Not for GPU sandboxes"
+        credentials:
+          type: array
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/SandboxCredential"
+        capacity:
+          type: string
+          enum:
+            - performance
+            - shared
+          default: performance
+          description: "shared: CPU overcommitted, cheaper"
+        pool:
+          type: string
+          description: "A compute pool of the workspace (its own servers): only its servers are used, compute is not billed"
+    SandboxCredential:
+      type: object
+      required:
+        - secret
+        - hosts
+      description: |
+        A workspace secret bound to host names. The sandbox's environment variable `env` holds only `placeholder`; the
+        worker's egress proxy replaces it with the secret's current value in HTTPS requests to the hosts (headers, query
+        string, Basic credentials), using certificates from a CA the sandbox trusts. Anywhere else it stays a placeholder,
+        and a rotated secret applies within 30 s without a restart. VM sandboxes with egress open or allowlist.
+      properties:
+        secret:
+          type: string
+          description: Workspace secret name
+        env:
+          type: string
+          description: "Environment variable (default: the secret name)"
+        hosts:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: string
+          description: Host names or *.domain
+        placeholder:
+          type: string
+          readOnly: true
+          description: What the sandbox sees (tbcred_…)
+    ProcessStart:
+      type: object
+      properties:
+        command:
+          type: string
+          description: Run with /bin/sh -lc
+        argv:
+          type: array
+          items:
+            type: string
+          description: Instead of command
+        env:
+          type: object
+          additionalProperties:
+            type: string
+        cwd:
+          type: string
+        user:
+          type: string
+          description: "Default: the image user; root allowed"
+        name:
+          type: string
+          description: Refer to it by name (unique among live processes; services need one)
+        restart:
+          type: string
+          enum:
+            - never
+            - on-failure
+            - always
+          default: never
+        service:
+          type: boolean
+          default: false
+          description: Keep the definition on the root disk and start it on every boot (restart defaults to always)
+        stdin:
+          type: boolean
+          default: false
+          description: Keep stdin open for …/stdin
+        timeout_seconds:
+          type: integer
+          description: Kill it after this long (0 = no limit)
+    Process:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        argv:
+          type: array
+          items:
+            type: string
+        pid:
+          type: integer
+        status:
+          type: string
+          enum:
+            - starting
+            - running
+            - restarting
+            - exited
+        exit_code:
+          type:
+            - integer
+            - "null"
+        restart:
+          type: string
+        service:
+          type: boolean
+        restarts:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        exited_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        output_bytes:
+          type: integer
+          description: Offset after the last output byte
+    ProcessOutputEvent:
+      type: object
+      description: Output of a process (stdout and stderr share one byte offset). The last event of a finished process has exit_code.
+      properties:
+        stream:
+          type: string
+          enum:
+            - stdout
+            - stderr
+        data:
+          type: string
+          description: UTF-8 text
+        data_b64:
+          type: string
+          format: byte
+          description: When the bytes are not UTF-8
+        offset:
+          type: integer
+        exit_code:
+          type: integer
+        timed_out:
+          type: boolean
+        dropped:
+          type: boolean
+          description: Output before offset was discarded
+    SearchMatch:
+      type: object
+      properties:
+        path:
+          type: string
+        is_dir:
+          type: boolean
+        size:
+          type: integer
+        line:
+          type: integer
+        text:
+          type: string
+    FileInfo:
+      type: object
+      properties:
+        path:
+          type: string
+        is_dir:
+          type: boolean
+        size:
+          type: integer
+        mode:
+          type: string
+          example: -rw-r--r--
+        modified_at:
+          type: string
+          format: date-time
+        owner:
+          type: string
+        symlink:
+          type: string
+    KVItem:
+      type: object
+      description: A value of a queue or dict, JSON or a base64 Python pickle (never decoded by the platform)
+      properties:
+        value: {}
+        value_pickle:
+          type: string
+          format: byte
+    KVInfo:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - queue
+            - dict
+        size:
+          type: integer
+    WorkspacePool:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        drivers:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Node"
     SandboxUpdate:
       type: object
       properties:
@@ -4426,6 +5627,10 @@ components:
           default: 60
         stdin:
           type: string
+        stream:
+          type: boolean
+          default: false
+          description: Answer with NDJSON ProcessOutputEvents as the command runs (VM sandboxes; no stdin)
     ExecResult:
       type: object
       properties:
@@ -4804,7 +6009,7 @@ components:
           type: integer
           default: 512
           minimum: 256
-          maximum: 65536
+          maximum: 8192
     DatabaseCreate:
       type: object
       required:
@@ -4817,8 +6022,10 @@ components:
           type: string
           enum:
             - postgres
+            - mysql
+            - mongodb
             - redis
-          description: postgres (Postgres 17) or redis (Redis 7)
+          description: postgres (Postgres 17), mysql (MySQL 8.4; clients use TLS and send the host name as SNI), mongodb (MongoDB 7) or redis (Redis 7)
         resources:
           $ref: "#/components/schemas/DatabaseResources"
         always_on:
@@ -4869,6 +6076,8 @@ components:
           type: string
           enum:
             - postgres
+            - mysql
+            - mongodb
             - redis
         version:
           type: string
@@ -5400,6 +6609,8 @@ components:
             - cpu
             - desktop
             - sandbox
+            - database
+            - runner
             - edge
             - storage
             - egress
@@ -5429,3 +6640,56 @@ components:
           type: string
         details:
           type: object
+    Node:
+      type: object
+      properties:
+        id:
+          type: string
+        pool_id:
+          type: string
+        provider_instance_id:
+          type:
+            - string
+            - "null"
+        hostname:
+          type: string
+        status:
+          type: string
+          enum:
+            - provisioning
+            - joining
+            - ready
+            - draining
+            - cordoned
+            - terminating
+            - gone
+        connected:
+          type: boolean
+          description: Has a live control stream
+        drivers:
+          type: array
+          items:
+            type: string
+        capacity:
+          $ref: "#/components/schemas/Resources"
+        allocated:
+          $ref: "#/components/schemas/Resources"
+        containers:
+          type: integer
+        last_heartbeat_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        idle_since:
+          type:
+            - string
+            - "null"
+          format: date-time
+        hourly_cost:
+          type:
+            - number
+            - "null"
+        created_at:
+          type: string
+          format: date-time

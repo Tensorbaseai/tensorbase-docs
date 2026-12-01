@@ -27,7 +27,7 @@ See them under **Settings** in the console; contact us to raise them.
 | Sandbox exposed ports | 32 |
 | Egress allow-list entries | 64 |
 | Bucket mounts per deployment | 8 |
-| Database size | 0.25–16 vCPUs, 256 MiB–64 GiB memory; data up to the volume size limit |
+| Database size | 0.25–16 vCPUs, 256 MiB–8 GiB memory; data up to the volume size limit |
 | Connections per database | 500 at once |
 | GitHub Actions runners at once | `max_concurrent`, 1–100 (default 10) |
 | GitHub Actions job | 6 hours; a runner without a job stops after 5 minutes |

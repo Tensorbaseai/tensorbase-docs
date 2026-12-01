@@ -59,7 +59,7 @@ curl -X POST https://gateway.tensorbase.ai/v1/deployments/$DEP:invoke \
 </TabItem>
 </Tabs>
 
-Arguments and results travel as JSON. `map` defaults to at most 32 client-side workers;
+Python arguments and results use JSON when possible; values JSON cannot represent are pickled. Only deserialize results from trusted code. `map` defaults to at most 32 client-side workers;
 `max_workers` changes that limit and `return_exceptions=True` returns errors in the result list.
 For a task handle, `task.status` reflects the last response; call `task.refresh()` for an update. `.map()` spreads tuples as positional arguments and dicts as
 keyword arguments. An exception in your function is raised on the caller's side as
@@ -68,7 +68,7 @@ keyword arguments. An exception in your function is raised on the caller's side 
 ## Options
 
 <Param name="cpu" type="float" default="1">vCPUs. Fractions are allowed, for example `0.5`.</Param>
-<Param name="memory" type="int | str" default="1024">MiB, or a size such as `"512Mi"` or `"4Gi"`.</Param>
+<Param name="memory" type="int | str" default="1024">MiB, or a size such as `"512Mi"` or `"4Gi"`; maximum 8192 MiB (8 GiB).</Param>
 <Param name="timeout" type="int" default="300">Seconds per call, up to 86400 (24 hours).</Param>
 <Param name="retries" type="int" default="0">How often a failed call is retried.</Param>
 <Param name="image" type="tb.Image" default="python:3.12-slim">The [image](/compute/images/) to run in.</Param>
@@ -92,3 +92,43 @@ opening a client) is paid on the cold start only. The container has these enviro
 | `TB_CONCURRENCY` | Calls one container handles at once |
 
 Output on stdout and stderr goes to the deployment's [logs](/operate/logs-and-metrics/).
+
+## Streaming and setup
+
+Generator functions stream their results with `remote_gen`:
+
+```python
+@app.function()
+def numbers():
+    yield 1
+    yield 2
+
+for number in numbers.remote_gen():
+    print(number)
+```
+
+For state shared by calls in a container, deploy a class with `@app.cls`, mark methods with
+`@tb.method()`, and use `@tb.enter` and `@tb.exit` for setup and cleanup. Set
+`memory_snapshot=True` to checkpoint setup on each node; `@tb.enter(snap=True)` runs before
+the snapshot and `@tb.enter(snap=False)` runs after each start or restore. Functions can use
+`on_start` to initialize `context.on_start_value`.
+
+`tb shell pipeline/embed` opens a temporary shell in a new container with the deployment's
+image, code and configuration. `tb.Output.save(path)` returns a public download URL for a file
+created by a call; anyone with the URL can download it. URLs expire after one day by default.
+
+## Queues, dictionaries and MCP
+
+Named queues and dictionaries share values within a workspace:
+
+```python
+q = tb.Queue.from_name("jobs")
+q.put({"url": "https://example.com"})
+job = q.get(timeout=30)
+cache = tb.Dict.from_name("cache")
+cache["result"] = job
+```
+
+Deployments use their workload token; other programs use an API key. `tb mcp` serves the
+workspace tools over stdio. Remote MCP clients can connect to `https://gateway.tensorbase.ai/mcp`
+with a bearer token.

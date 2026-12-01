@@ -4,6 +4,34 @@ description: What changed in Tensorbase, newest first.
 tableOfContents: false
 ---
 
+## December 1, 2026
+
+**Docker in sandboxes.** `docker=True` (or `tb sandbox create --docker`) starts Docker in the
+sandbox: `docker build` and `docker compose` work as the sandbox user, and in a persistent sandbox
+images survive a stop. See [Docker](/agents/sandboxes/#docker).
+
+**Spot sandboxes.** `capacity="spot"` runs a sandbox on spare capacity at the lowest price, with
+30 seconds of notice (the new `sandbox.preempting` webhook) before it is preempted. See
+[Spot sandboxes](/agents/sandboxes/#spot-sandboxes).
+
+**Private base images.** `tb.Image(base=..., registry_auth=tb.RegistryAuth(...))` pulls from
+Docker Hub, GHCR, GitLab, Quay, Azure, NGC, Google Artifact Registry or Amazon ECR with
+credentials from workspace secrets, and sandboxes can now run `img_…` images. See
+[Private registries](/compute/images/#private-registries).
+
+**Realtime endpoints.** `@app.realtime` serves a WebSocket where every message calls your
+function and what it returns goes back. See [Realtime](/compute/realtime/).
+
+**Input and output schemas.** `inputs=` and `outputs=` take dataclasses or pydantic models;
+invalid input gets `422` with the problems by field. See [Schemas](/compute/schemas/).
+
+**Signals.** `tb.Signal` sends events between apps, next to queues and dicts, now documented
+together with them. See [Queues, dicts and signals](/compute/queues-and-signals/).
+
+**Notebooks.** `app.deploy()` deploys functions defined in a Jupyter or Colab notebook, and
+`tb.is_remote()` tells code running in Tensorbase from code running on your machine. See
+[Notebooks](/compute/notebooks/).
+
 ## November 29, 2026
 
 **GitHub Actions runners.** Set `runs-on: tensorbase-4vcpu-ubuntu-2404` and the job runs on a

@@ -3706,6 +3706,116 @@ paths:
                     type: string
                   value:
                     type: integer
+  /v1/workspaces/{workspace}/signals:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+    get:
+      tags:
+        - queues
+      operationId: listSignals
+      summary: List signals
+      description: size is 1 while a signal is set.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KVInfo"
+  /v1/workspaces/{workspace}/signals/{name}:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    get:
+      tags:
+        - queues
+      operationId: getSignal
+      summary: Read or wait for a signal
+      description: |
+        A signal's state (an unknown name is a signal that is not set). With `after_version` and `wait_seconds`, waits until
+        the signal's version passes `after_version` (it was set or cleared since), so a watcher sees every set once without
+        polling. A signal whose ttl ran out is no longer set, without a new version.
+      parameters:
+        - name: after_version
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: wait_seconds
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 60
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Signal"
+    delete:
+      tags:
+        - queues
+      operationId: deleteSignal
+      summary: Forget a signal (its version starts again)
+      responses:
+        "204":
+          description: Deleted
+  /v1/workspaces/{workspace}/signals/{name}:set:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    post:
+      tags:
+        - queues
+      operationId: setSignal
+      summary: Set a signal
+      description: "Sets the signal (again: every set is a new version), with an optional value (JSON or pickle) and expiry."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  description: Any JSON value
+                value_pickle:
+                  type: string
+                  format: byte
+                ttl_seconds:
+                  type: number
+                  minimum: 0
+                  maximum: 604800
+                  description: Clear it automatically after this long (0 = never)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Signal"
+  /v1/workspaces/{workspace}/signals/{name}:clear:
+    parameters:
+      - $ref: "#/components/parameters/workspace"
+      - $ref: "#/components/parameters/kvName"
+    post:
+      tags:
+        - queues
+      operationId: clearSignal
+      summary: Clear a signal
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Signal"
   /v1/workspaces/{workspace}/pools:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -4229,7 +4339,7 @@ components:
         - schedule
         - edge_worker
         - service
-      description: "`service` runs a container image (its entrypoint, or `command`) that serves HTTP on `port`"
+      description: "`service` runs a container image (its entrypoint, or `command`) that serves HTTP on `port`. The Python SDK's `@realtime` WebSocket handlers deploy as `asgi`"
     GithubStatus:
       type: object
       required:
@@ -5112,6 +5222,16 @@ components:
               type: string
             traceback:
               type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  loc:
+                    type: string
+                  msg:
+                    type: string
+              description: "ValidationError (inputs/outputs schemas): the problems by field"
         duration_ms:
           type: integer
         cold_start:
@@ -5157,6 +5277,16 @@ components:
               type: string
             traceback:
               type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  loc:
+                    type: string
+                  msg:
+                    type: string
+              description: "ValidationError (inputs/outputs schemas): the problems by field"
         duration_ms:
           type: integer
         cold_start:
@@ -5286,7 +5416,7 @@ components:
           type: string
         image:
           type: string
-          description: OCI image reference or img_ id
+          description: OCI image reference, or the img_ id of a ready image the workspace built (e.g. from a private registry with registry_auth). Default tensorbase/sandbox:python3.12, or tensorbase/sandbox:docker with docker
           default: tensorbase/sandbox:python3.12
         from_snapshot:
           type:
@@ -5336,11 +5466,16 @@ components:
           enum:
             - performance
             - shared
+            - spot
           default: performance
-          description: "shared: CPU overcommitted, cheaper"
+          description: "shared: CPU overcommitted, cheaper. spot: cheapest, preempted when the capacity is needed, after 30 s notice (webhook sandbox.preempting, status_message, the file /tmp/tensorbase-preempted); a persistent sandbox then stops with its disk, others fail"
         pool:
           type: string
           description: "A compute pool of the workspace (its own servers): only its servers are used, compute is not billed"
+        docker:
+          type: boolean
+          default: false
+          description: Start Docker (dockerd as root, process "dockerd") on every boot; the image must have it. In a persistent sandbox images and volumes survive :stop. Not for GPU sandboxes
     SandboxCredential:
       type: object
       required:
@@ -5526,8 +5661,31 @@ components:
           enum:
             - queue
             - dict
+            - signal
         size:
           type: integer
+    Signal:
+      type: object
+      description: A named event between apps. Containers of the workspace use it with their own token, like queues and dicts.
+      properties:
+        name:
+          type: string
+        set:
+          type: boolean
+        version:
+          type: integer
+          description: Goes up on every set and clear
+        value:
+          description: The value it was set with (JSON)
+        value_pickle:
+          type: string
+          format: byte
+        set_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
     WorkspacePool:
       type: object
       properties:
@@ -6248,6 +6406,31 @@ components:
         dockerfile_path:
           type: string
           description: "With context: the Dockerfile, relative to context_dir (default Dockerfile), unless dockerfile gives its text"
+        registry_auth:
+          $ref: "#/components/schemas/RegistryAuth"
+    RegistryAuth:
+      type: object
+      description: |
+        Credentials for pulling the base image (or a Dockerfile's images on `registry`) from a private registry. They name
+        workspace secrets, never values, and are used only during the build. Give `username` and `password_secret` (Docker Hub,
+        GHCR, GitLab, Quay, Azure, NGC with username `$oauthtoken`, Google Artifact Registry with username `_json_key`), or the
+        two AWS secrets for Amazon ECR (the builder exchanges them for a registry token).
+      properties:
+        registry:
+          type: string
+          description: "Registry host (default: the base image's registry); required with dockerfile or context"
+          example: ghcr.io
+        username:
+          type: string
+        password_secret:
+          type: string
+          description: Workspace secret holding the password or token
+        aws_access_key_id_secret:
+          type: string
+          description: Workspace secret (Amazon ECR)
+        aws_secret_access_key_secret:
+          type: string
+          description: Workspace secret (Amazon ECR)
     Image:
       type: object
       properties:

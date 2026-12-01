@@ -54,6 +54,8 @@ boots in about half a second once its image is cached on the server.
 <Param name="ttl" type="int">Delete the sandbox after this many seconds (10 to 2592000).</Param>
 <Param name="from_snapshot" type="str">Start from a [snapshot](/agents/snapshots/).</Param>
 <Param name="name, labels" type="str, dict">For your own bookkeeping; labels show in the console.</Param>
+<Param name="docker" type="bool" default="False">Run Docker in the sandbox. See [Docker](#docker).</Param>
+<Param name="capacity" type="str" default="performance">`"shared"` shares CPU with other sandboxes at about half the price; `"spot"` is cheapest and can be preempted. See [Spot sandboxes](#spot-sandboxes).</Param>
 
 For a complete first example, see [Run code in a sandbox](/start/sandbox-quickstart/).
 
@@ -113,6 +115,33 @@ where it was. Pause and resume by hand with `sbx.pause()` and `sbx.resume()`.
 | `stopping`, `stopped` | Shut down (for example after its `ttl`) |
 | `failed` | Could not start; `status_message` says why |
 | `deleting` | Being deleted |
+
+## Docker
+
+```python
+box = tb.Sandbox.create(docker=True, persistent=True)
+box.exec("git clone https://github.com/acme/app && cd app && docker compose up -d")
+print(box.expose(8080))
+```
+
+With `docker=True` the sandbox starts Docker on every boot. `docker`, `docker build` and
+`docker compose` work as the sandbox user, without `sudo`. Without an `image`, it uses
+`tensorbase/sandbox:docker` (the default sandbox image plus Docker Engine, Buildx and Compose);
+your own image works too if it has `dockerd`. Containers inside reach the network through the
+sandbox, so its [outbound policy](/networking/egress/) applies to them, and in a persistent
+sandbox images and volumes survive `stop()`. From the CLI: `tb sandbox create --docker`.
+
+## Spot sandboxes
+
+```python
+sbx = tb.Sandbox.create(capacity="spot")
+```
+
+A spot sandbox runs on spare capacity at the lowest price. When that capacity is needed, it gets
+30 seconds of notice: a [`sandbox.preempting`](/operate/webhooks/#events) webhook, its
+`status_message`, and the file `/tmp/tensorbase-preempted` (holding the time it will stop). Then a
+persistent sandbox stops with its disk kept (`start()` boots it again) and any other sandbox ends
+as `failed`. Volumes survive; memory and running processes do not.
 
 ## Persistent sandboxes and processes
 

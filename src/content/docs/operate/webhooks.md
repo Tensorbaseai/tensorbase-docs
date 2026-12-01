@@ -121,6 +121,7 @@ Both reject a timestamp more than five minutes from now. Any Standard Webhooks l
 | `deployment.stopped`, `deployment.started`, `deployment.rolled_back`, `deployment.deleted` | Someone stopped, started, rolled back or deleted it |
 | `image.ready`, `image.failed` | An image build finished or failed |
 | `sandbox.created`, `.running`, `.paused`, `.stopped`, `.failed`, `.deleted` | A sandbox changed state |
+| `sandbox.preempting` | A [spot sandbox](/agents/sandboxes/#spot-sandboxes) stops in 30 seconds because its capacity is needed |
 | `desktop.created`, `.running`, `.paused`, `.stopped`, `.failed`, `.deleted` | A desktop changed state (`paused` is asleep) |
 | `billing.exhausted` | The balance ran out or the monthly spend cap was reached; running work is suspended after the grace period |
 | `billing.suspended` | Running work was suspended for lack of balance |

@@ -33,3 +33,34 @@ The base image needs Python 3.9 or newer. Your code is mounted read-only at `/co
 
 Use a [volume](/storage/volumes/) instead of the image for large files that change, such as model
 weights, so that you do not rebuild for every change.
+
+## Private registries
+
+A base image can come from a private registry. The credentials name workspace
+[secrets](/compute/secrets/), never values, and are used only while the image builds: they do not
+end up in the image or reach your code.
+
+```python
+image = tb.Image(
+    base="ghcr.io/acme/base:2024",
+    registry_auth=tb.RegistryAuth(username="acme-bot", password_secret="GHCR_TOKEN"),
+).add_python_packages("httpx")
+
+ecr = tb.Image(
+    base="123456789012.dkr.ecr.eu-west-1.amazonaws.com/app:1",
+    registry_auth=tb.RegistryAuth.aws("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"),
+)
+```
+
+| Registry | Credentials |
+| --- | --- |
+| Docker Hub, GitHub (GHCR), GitLab, Quay, Azure | `username` and a token in `password_secret` |
+| NVIDIA NGC | `username="$oauthtoken"` and the API key |
+| Google Artifact Registry | `username="_json_key"` and the service account key file |
+| Amazon ECR | `RegistryAuth.aws(...)`: two secrets holding an access key; Tensorbase gets the registry token |
+
+`registry` defaults to the base image's registry. Give it (`registry="ghcr.io"`) when a
+`dockerfile` names the images. In the console, **Images → Build** has a private registry switch.
+
+To run a private image in a [sandbox](/agents/sandboxes/), build it first (`image.build()` returns
+its `img_…` id) or pass the `tb.Image` to `tb.Sandbox.create(image=...)`, which does that for you.

@@ -24,6 +24,7 @@ export const GROUPS = [
   { tag: 'desktops', label: 'Desktops', slug: 'desktops' },
   { tag: 'storage', label: 'Volumes and secrets', slug: 'storage' },
   { tag: 'databases', label: 'Databases', slug: 'databases' },
+  { tag: 'queues', label: 'Queues, dicts and signals', slug: 'queues' },
   { tag: 'images', label: 'Images', slug: 'images' },
   { tag: 'observability', label: 'Logs, usage and health', slug: 'observability' },
   { tag: 'webhooks', label: 'Webhooks', slug: 'webhooks' },

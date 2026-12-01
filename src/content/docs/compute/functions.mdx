@@ -93,6 +93,15 @@ opening a client) is paid on the cold start only. The container has these enviro
 
 Output on stdout and stderr goes to the deployment's [logs](/operate/logs-and-metrics/).
 
+Packages your function needs often exist only in its [image](/compute/images/), not on the
+machine that deploys it. Import them inside the function, or guard the imports:
+`tb.is_remote()` is true inside Tensorbase (containers and sandboxes).
+
+```python
+if tb.is_remote():
+    import torch
+```
+
 ## Streaming and setup
 
 Generator functions stream their results with `remote_gen`:

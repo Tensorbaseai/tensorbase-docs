@@ -28,9 +28,9 @@ invalid input gets `422` with the problems by field. See [Schemas](/compute/sche
 **Signals.** `tb.Signal` sends events between apps, next to queues and dicts, now documented
 together with them. See [Queues, dicts and signals](/compute/queues-and-signals/).
 
-**Notebooks.** `app.deploy()` deploys functions defined in a Jupyter or Colab notebook, and
-`tb.is_remote()` tells code running in Tensorbase from code running on your machine. See
-[Notebooks](/compute/notebooks/).
+**Schedule shorthands documented.** `@app.schedule("@weekly")`, `"@daily"`, `"@hourly"` and
+`"@every 30m"` work next to cron expressions, and `when=` is accepted as well. See
+[Schedules](/compute/schedules/).
 
 ## November 29, 2026
 

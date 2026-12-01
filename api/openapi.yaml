@@ -45,8 +45,6 @@ tags:
     description: Deploy GitHub repositories, redeploy on push, wait for CI, pull request previews, and run GitHub Actions jobs on Tensorbase runners
   - name: queues
     description: Distributed queues and dicts shared by functions, sandboxes and programs
-  - name: compute
-    description: Compute pools of a workspace (its own servers) and capacity tiers
   - name: mcp
     description: The Model Context Protocol server for agents
 paths:
@@ -3816,153 +3814,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Signal"
-  /v1/workspaces/{workspace}/pools:
-    parameters:
-      - $ref: "#/components/parameters/workspace"
-    get:
-      tags:
-        - compute
-      operationId: listWorkspacePools
-      summary: List the workspace's compute pools
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/WorkspacePool"
-    post:
-      tags:
-        - compute
-      operationId: createWorkspacePool
-      summary: Create a compute pool for your own servers
-      description: Admins. Servers join with a token (createWorkspacePoolJoinToken). The pool runs only this workspace's workloads that name it (`pool` on deployments and sandboxes); their compute is not billed. At most 20 per workspace.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - name
-              properties:
-                name:
-                  type: string
-                  pattern: ^[a-z][a-z0-9-]{0,62}$
-                drivers:
-                  type: array
-                  items:
-                    type: string
-                    enum:
-                      - runsc
-                      - firecracker
-                      - workerd
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspacePool"
-  /v1/workspaces/{workspace}/pools/{pool}:
-    parameters:
-      - $ref: "#/components/parameters/workspace"
-      - name: pool
-        in: path
-        required: true
-        description: pool_ id or name
-        schema:
-          type: string
-    get:
-      tags:
-        - compute
-      operationId: getWorkspacePool
-      summary: Get a compute pool and its servers
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspacePool"
-    delete:
-      tags:
-        - compute
-      operationId: deleteWorkspacePool
-      summary: Delete an empty compute pool
-      responses:
-        "204":
-          description: Deleted
-        "409":
-          description: The pool still has servers
-  /v1/workspaces/{workspace}/pools/{pool}/join-tokens:
-    parameters:
-      - $ref: "#/components/parameters/workspace"
-      - name: pool
-        in: path
-        required: true
-        schema:
-          type: string
-    post:
-      tags:
-        - compute
-      operationId: createWorkspacePoolJoinToken
-      summary: Create a token to join a server
-      description: A one-time token and the `tbd worker --join` command that joins a server (root, with runsc and/or KVM) to the pool.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                ttl_seconds:
-                  type: integer
-                  default: 3600
-                  maximum: 604800
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token:
-                    type: string
-                  command:
-                    type: string
-                  ca_hash:
-                    type: string
-                  expires_at:
-                    type: string
-                    format: date-time
-  /v1/workspaces/{workspace}/pools/{pool}/nodes/{node}:
-    parameters:
-      - $ref: "#/components/parameters/workspace"
-      - name: pool
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: node
-        in: path
-        required: true
-        schema:
-          type: string
-    delete:
-      tags:
-        - compute
-      operationId: removeWorkspacePoolNode
-      summary: Remove a server from a pool
-      description: Drains it and marks it gone; it cannot rejoin with its identity.
-      responses:
-        "204":
-          description: Removed
   /mcp:
     post:
       tags:
@@ -5006,9 +4857,6 @@ components:
             change (code, image, environment, secrets, mounts, resources) takes a new snapshot.
         capacity:
           $ref: "#/components/schemas/DeploymentCapacity"
-        pool:
-          type: string
-          description: "A compute pool of the workspace (its own servers): only its servers run the containers, compute is not billed"
     DeploymentCapacity:
       type: string
       enum:
@@ -5469,9 +5317,6 @@ components:
             - spot
           default: performance
           description: "shared: CPU overcommitted, cheaper. spot: cheapest, preempted when the capacity is needed, after 30 s notice (webhook sandbox.preempting, status_message, the file /tmp/tensorbase-preempted); a persistent sandbox then stops with its disk, others fail"
-        pool:
-          type: string
-          description: "A compute pool of the workspace (its own servers): only its servers are used, compute is not billed"
         docker:
           type: boolean
           default: false
@@ -5686,24 +5531,6 @@ components:
         expires_at:
           type: string
           format: date-time
-    WorkspacePool:
-      type: object
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        drivers:
-          type: array
-          items:
-            type: string
-        created_at:
-          type: string
-          format: date-time
-        nodes:
-          type: array
-          items:
-            $ref: "#/components/schemas/Node"
     SandboxUpdate:
       type: object
       properties:
@@ -6823,56 +6650,3 @@ components:
           type: string
         details:
           type: object
-    Node:
-      type: object
-      properties:
-        id:
-          type: string
-        pool_id:
-          type: string
-        provider_instance_id:
-          type:
-            - string
-            - "null"
-        hostname:
-          type: string
-        status:
-          type: string
-          enum:
-            - provisioning
-            - joining
-            - ready
-            - draining
-            - cordoned
-            - terminating
-            - gone
-        connected:
-          type: boolean
-          description: Has a live control stream
-        drivers:
-          type: array
-          items:
-            type: string
-        capacity:
-          $ref: "#/components/schemas/Resources"
-        allocated:
-          $ref: "#/components/schemas/Resources"
-        containers:
-          type: integer
-        last_heartbeat_at:
-          type:
-            - string
-            - "null"
-          format: date-time
-        idle_since:
-          type:
-            - string
-            - "null"
-          format: date-time
-        hourly_cost:
-          type:
-            - number
-            - "null"
-        created_at:
-          type: string
-          format: date-time

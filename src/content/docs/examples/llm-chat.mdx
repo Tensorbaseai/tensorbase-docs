@@ -1,0 +1,100 @@
+---
+title: Chat with an LLM on a GPU
+description: Load a Hugging Face chat model once on an NVIDIA GPU and stream the reply from an endpoint, token by token.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="Python"
+  primitives={['GPU', 'on_start', '@app.endpoint', 'Streaming', 'tb.Image']}
+  command="tb deploy llm.py"
+/>
+
+This example serves [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct)
+from one GPU. The weights load once per container in `on_start`, and each request streams the
+reply back as it is generated, so text appears in `curl` before the model finishes.
+
+## Code
+
+```python title="llm.py"
+import threading
+
+import tensorbase as tb
+
+app = tb.App("llm")
+
+# The torch wheel carries the CUDA runtime; 2.7+ if you switch to a Blackwell GPU (CUDA 12.8).
+image = tb.Image(python_packages=["torch>=2.7", "transformers>=4.45", "accelerate"])
+
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"  # ~3 GB in bf16; any Hugging Face chat model works
+
+
+def load():
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(MODEL)
+    model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype="auto", device_map="cuda")
+    return tokenizer, model
+
+
+@app.endpoint(public=True, gpu=["L40", "RTXA6000"], image=image, memory="8Gi", concurrency=1,
+              timeout=300, on_start=load)
+def chat(messages: list[dict], max_new_tokens: int = 512, context=None):
+    from transformers import TextIteratorStreamer
+
+    tokenizer, model = context.on_start_value
+    prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt")
+    streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+    # generate() blocks, so it runs in a thread and the streamer's queue feeds this generator.
+    threading.Thread(target=model.generate, daemon=True, kwargs=dict(
+        input_ids=prompt.to(model.device), streamer=streamer, max_new_tokens=max_new_tokens,
+        do_sample=True, temperature=0.7, top_p=0.9)).start()
+    yield from streamer
+```
+
+## Deploy and call it
+
+```sh
+tb deploy llm.py
+```
+
+The first request starts a GPU and downloads the weights, so it waits a few minutes. Later
+requests reuse the loaded model until the container scales to zero.
+
+Stream a reply over HTTP (replace the URL with the one printed by `tb deploy`):
+
+```sh
+curl -N https://chat-<workspace>.tensorbase.run \
+  -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "Why is the sky blue?"}]}'
+```
+
+Any body field is passed to the handler as a keyword argument, so `max_new_tokens` works from
+`curl` too. From Python, call the deployed function without importing it:
+
+```python
+import tensorbase as tb
+
+chat = tb.Function.lookup("llm", "chat")
+for delta in chat.remote_gen(messages=[{"role": "user", "content": "Hi"}]):
+    print(delta, end="", flush=True)
+```
+
+## How it works
+
+- **Load once per container:** `on_start` runs when the container starts, and the handler reads
+  its return value from `context.on_start_value`. Importing and loading cost seconds, so doing it
+  per request would dominate the response time.
+- **Streaming:** `chat` is a generator, and each `str` it yields is sent as a chunk of plain text.
+  Yielding dicts instead sends one JSON object per line.
+- **GPU choice:** `gpu=["L40", "RTXA6000"]` uses the first type with free capacity and bills that
+  type per second. `GET /v1/gpus` shows what is available now.
+- **One request at a time:** `concurrency=1` matches a single generation at a time on one GPU.
+  For many concurrent users, run a batching inference server (vLLM or Text Generation Inference)
+  and call it from your handlers.
+
+## Next steps
+
+- Check GPU types, availability, and cold-start behaviour in [GPUs](/compute/gpus/).
+- Read model weights from your own bucket with [Inference from an S3 bucket](/examples/bucket-inference/).

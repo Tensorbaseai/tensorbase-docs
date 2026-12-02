@@ -1,0 +1,104 @@
+---
+title: FastAPI service and WebSocket stream
+description: Deploy a multi-route FastAPI ASGI app alongside an @app.realtime WebSocket endpoint in one file.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="Python"
+  primitives={['@app.asgi', 'FastAPI', '@app.realtime', 'WebSockets', 'tb.Image']}
+  command="tb deploy web_app.py"
+/>
+
+This example shows both ways to build HTTP and streaming services in Python: `@app.asgi` serves a
+standard FastAPI app with multiple routes and OpenAPI docs, while `@app.realtime` turns a plain
+Python generator into a streaming WebSocket endpoint.
+
+## Code
+
+```python title="web_app.py"
+import time
+import tensorbase as tb
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+app = tb.App("chat-backend")
+image = tb.Image(python_packages=["fastapi"])
+
+web = FastAPI(title="Chat backend")
+
+
+class SummarizeRequest(BaseModel):
+    text: str
+    max_words: int = 20
+
+
+@web.get("/health")
+def health():
+    return {"ok": True}
+
+
+@web.post("/summarize")
+def summarize(req: SummarizeRequest):
+    words = req.text.split()
+    return {
+        "summary": " ".join(words[: req.max_words]),
+        "truncated": len(words) > req.max_words,
+    }
+
+
+@app.asgi(image=image, public=True, concurrency=32, keep_warm_seconds=120)
+def api():
+    return web
+
+
+@app.realtime(public=True, concurrency=32)
+def stream(message: dict):
+    """Echo each word back over WebSocket as a separate JSON message."""
+    prompt = str(message.get("prompt", ""))
+    for i, word in enumerate(prompt.split()):
+        yield {"index": i, "token": word}
+        time.sleep(0.05)
+    yield {"done": True}
+```
+
+## Deploy and test
+
+```sh
+tb deploy web_app.py
+```
+
+`tb deploy` prints two HTTPS URLs: one for `api` and one for `stream`.
+
+Test the FastAPI routes:
+
+```sh
+curl -sS https://api-<workspace>.tensorbase.run/summarize \
+  -H 'Content-Type: application/json' \
+  -d '{"text": "Tensorbase runs FastAPI apps and scales them to zero when idle.", "max_words": 6}'
+```
+
+Test the `@app.realtime` handler over plain HTTP POST (one request message, newline-delimited
+JSON responses) or connect to `wss://stream-<workspace>.tensorbase.run/` from a WebSocket client:
+
+```sh
+curl -sS https://stream-<workspace>.tensorbase.run/ \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt": "hello streaming world"}'
+```
+
+## How it works
+
+- **`@app.asgi`:** decorates a zero-argument function that returns any ASGI app (FastAPI,
+  Starlette, Litestar). `concurrency=32` lets one container handle 32 requests in flight, and
+  `keep_warm_seconds=120` avoids cold starts between nearby requests before scaling to zero.
+- **`@app.realtime`:** each incoming WebSocket message invokes `stream`, and yielding from a
+  generator sends one WebSocket frame per item. Each open connection holds one `concurrency` slot.
+- **Private by default:** omit `public=True` to require `Authorization: Bearer tbk_…` on every
+  request.
+
+## Next steps
+
+- Read all options for HTTP handlers and ASGI apps in [Endpoints](/compute/endpoints/).
+- Learn about binary frames, `on_start`, and error handling in [Realtime (WebSockets)](/compute/realtime/).

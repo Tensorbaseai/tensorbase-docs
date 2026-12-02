@@ -1,0 +1,113 @@
+---
+interface Category {
+  id: string;
+  label: string;
+}
+interface Props {
+  categories: Category[];
+}
+const { categories } = Astro.props;
+---
+
+<div class="tb-gallery not-content" data-gallery>
+  <div class="tb-gallery-filters" role="group" aria-label="Filter examples by category">
+    <button type="button" class="tb-filter is-active" data-filter="all" aria-pressed="true">
+      All <span class="tb-filter-count" data-count="all"></span>
+    </button>
+    {categories.map((c) => (
+      <button type="button" class="tb-filter" data-filter={c.id} aria-pressed="false">
+        {c.label} <span class="tb-filter-count" data-count={c.id}></span>
+      </button>
+    ))}
+  </div>
+  <div class="tb-gallery-grid" data-grid>
+    <slot />
+  </div>
+</div>
+
+<script>
+  for (const gallery of document.querySelectorAll<HTMLElement>('[data-gallery]')) {
+    const buttons = [...gallery.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+    const cards = [...gallery.querySelectorAll<HTMLElement>('[data-category]')];
+
+    const counts: Record<string, number> = { all: cards.length };
+    for (const card of cards) {
+      const cat = card.dataset.category || '';
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    for (const badge of gallery.querySelectorAll<HTMLElement>('[data-count]')) {
+      const id = badge.dataset.count || '';
+      if (counts[id] != null) badge.textContent = String(counts[id]);
+    }
+
+    const apply = (cat: string) => {
+      for (const btn of buttons) {
+        const active = btn.dataset.filter === cat;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+      for (const card of cards) {
+        card.hidden = cat !== 'all' && card.dataset.category !== cat;
+      }
+    };
+
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => apply(btn.dataset.filter || 'all'));
+    }
+  }
+</script>
+
+<style>
+  .tb-gallery {
+    margin-block: 1.5rem 2rem;
+  }
+  .tb-gallery-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 1.25rem;
+  }
+  .tb-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    color: var(--sl-color-gray-2);
+    background: var(--tb-surface);
+    border: 1px solid var(--tb-line);
+    border-radius: 999px;
+    padding: 0.38rem 0.85rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .tb-filter:hover {
+    color: var(--sl-color-white);
+    border-color: var(--sl-color-gray-4);
+  }
+  .tb-filter.is-active {
+    color: var(--sl-color-accent-high);
+    background: var(--tb-accent-soft);
+    border-color: color-mix(in srgb, var(--sl-color-accent) 45%, transparent);
+    font-weight: 600;
+  }
+  :global([data-theme='light']) .tb-filter.is-active {
+    color: var(--sl-color-accent);
+  }
+  .tb-filter-count {
+    font-family: var(--sl-font-mono);
+    font-size: 0.7rem;
+    opacity: 0.75;
+  }
+  .tb-gallery-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 44rem) {
+    .tb-gallery-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

@@ -1,4 +1,5 @@
 // Site navigation: the tabs in the header, and the sidebar groups each tab shows.
+// Group labels must stay unique across tabs so src/lib/tabs.ts can map each page back to its tab.
 import { GROUPS, operations } from './lib/openapi.mjs';
 
 const METHOD_VARIANT = { GET: 'success', POST: 'note', PUT: 'caution', PATCH: 'caution', DELETE: 'danger' };
@@ -24,19 +25,43 @@ export const tabs = [
     label: 'Documentation',
     link: '/',
     sidebar: [
-      { label: 'Get started', items: ['index', 'start/quickstart', 'start/sandbox-quickstart', 'start/concepts', 'start/authentication'] },
+      {
+        label: 'Get started',
+        items: ['index', 'start/quickstart', 'start/sandbox-quickstart', 'start/concepts', 'start/authentication', 'start/ai-tools'],
+      },
       {
         label: 'Compute',
-        items: ['compute/functions', 'compute/endpoints', 'compute/github-deployments', 'compute/github-actions', 'compute/deployments', 'compute/task-queues', 'compute/schedules', 'compute/realtime', 'compute/schemas', 'compute/queues-and-signals', 'compute/edge-workers', 'compute/gpus', 'compute/images', 'compute/secrets', 'compute/scaling'],
+        items: ['compute/functions', 'compute/endpoints', 'compute/realtime', 'compute/task-queues', 'compute/schedules', 'compute/edge-workers'],
       },
-      { label: 'Agents', items: ['agents/sandboxes', 'agents/sandbox-commands-files', 'agents/desktops', 'agents/computer-use', 'agents/snapshots'] },
+      {
+        label: 'GPUs and environments',
+        items: ['compute/gpus', 'compute/images', 'compute/secrets', 'compute/scaling', 'compute/schemas', 'compute/queues-and-signals'],
+      },
+      {
+        label: 'Deploy and CI/CD',
+        items: ['compute/deployments', 'compute/github-deployments', 'compute/github-actions'],
+      },
+      {
+        label: 'Agents',
+        items: ['agents/sandboxes', 'agents/sandbox-commands-files', 'agents/snapshots', 'agents/desktops', 'agents/computer-use'],
+      },
       { label: 'Networking', items: ['networking/egress', 'networking/ports'] },
       { label: 'Storage and databases', items: ['storage/volumes', 'storage/buckets', 'storage/databases'] },
-      { label: 'Operate', items: ['operate/logs-and-metrics', 'operate/webhooks', 'operate/pricing-and-usage', 'operate/limits', 'operate/troubleshooting', 'operate/security', 'operate/status'] },
       {
-        label: 'Examples',
-        items: ['examples', 'examples/image-pipeline', 'examples/agent-sandbox', 'examples/nightly-report', 'examples/postgres-api', 'examples/bucket-inference', 'examples/locked-down-agent'],
+        label: 'Operate',
+        items: ['operate/logs-and-metrics', 'operate/webhooks', 'operate/pricing-and-usage', 'operate/limits', 'operate/security', 'operate/troubleshooting', 'operate/status'],
       },
+    ],
+  },
+  {
+    label: 'Examples',
+    link: '/examples/',
+    sidebar: [
+      { label: 'Overview', items: ['examples'] },
+      { label: 'GPUs and AI', items: ['examples/gpu-inference', 'examples/bucket-inference'] },
+      { label: 'Agents and sandboxes', items: ['examples/agent-sandbox', 'examples/locked-down-agent', 'examples/computer-use-agent'] },
+      { label: 'APIs and backends', items: ['examples/postgres-api', 'examples/fastapi-app', 'examples/edge-worker'] },
+      { label: 'Jobs and automation', items: ['examples/image-pipeline', 'examples/nightly-report'] },
     ],
   },
   {

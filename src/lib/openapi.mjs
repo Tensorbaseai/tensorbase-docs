@@ -26,6 +26,9 @@ export const GROUPS = [
   { tag: 'databases', label: 'Databases', slug: 'databases' },
   { tag: 'queues', label: 'Queues, dicts and signals', slug: 'queues' },
   { tag: 'images', label: 'Images', slug: 'images' },
+  { tag: 'github', label: 'GitHub', slug: 'github' },
+  { tag: 'deployments', label: 'Deployment shell', slug: 'deployments' },
+  { tag: 'mcp', label: 'MCP', slug: 'mcp' },
   { tag: 'observability', label: 'Logs, usage and health', slug: 'observability' },
   { tag: 'webhooks', label: 'Webhooks', slug: 'webhooks' },
 ];
@@ -69,8 +72,8 @@ export function operations() {
   return out.sort((a, b) => order(a.group) - order(b.group));
 }
 
-/** Fields never documented while GPUs are off. */
-const HIDDEN = new Set(['gpu', 'gpu_count']);
+/** Fields intentionally hidden from the public API reference. */
+const HIDDEN = new Set();
 
 export function deref(node, seen = new Set()) {
   if (!node || typeof node !== 'object' || !node.$ref) return node;

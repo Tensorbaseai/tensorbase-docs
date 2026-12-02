@@ -6,13 +6,26 @@ interface Props {
   title: string;
   href?: string;
   icon?: ComponentProps<typeof Icon>['name'];
+  badge?: string;
 }
-const { title, href, icon } = Astro.props;
+const { title, href, icon, badge } = Astro.props;
 const Tag = href ? 'a' : 'div';
 ---
 
 <Tag class:list={['tb-card', { 'is-link': !!href }]} href={href}>
-  {icon && <span class="tb-card-icon"><Icon name={icon} size="1.25rem" /></span>}
+  <div class="tb-card-top">
+    {icon && (
+      <span class="tb-card-icon">
+        <Icon name={icon} size="1.15rem" />
+      </span>
+    )}
+    {badge && <span class="tb-card-badge">{badge}</span>}
+    {href && (
+      <span class="tb-card-arrow" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+      </span>
+    )}
+  </div>
   <span class="tb-card-title">{title}</span>
   <span class="tb-card-body"><slot /></span>
 </Tag>
@@ -21,32 +34,86 @@ const Tag = href ? 'a' : 'div';
   .tb-card {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 1.1rem 1.15rem;
+    gap: 0.4rem;
+    padding: 1.15rem 1.2rem;
     border: 1px solid var(--tb-line);
     border-radius: 0.875rem;
     background: var(--tb-surface);
     text-decoration: none !important;
     color: inherit;
-    transition: border-color 0.15s, transform 0.15s;
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
   }
   .tb-card.is-link:hover {
-    border-color: var(--sl-color-accent);
+    border-color: color-mix(in srgb, var(--sl-color-accent) 65%, var(--tb-line));
+    background: var(--tb-surface-elevated);
+    transform: translateY(-1px);
+    box-shadow: var(--tb-card-shadow);
+  }
+  .tb-card-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+  }
+  .tb-card-top:empty {
+    display: none;
   }
   .tb-card-icon {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.55rem;
+    background: var(--tb-accent-soft);
+    color: var(--sl-color-accent-high);
+    flex: none;
+  }
+  :global([data-theme='light']) .tb-card-icon {
     color: var(--sl-color-accent);
-    margin-bottom: 0.35rem;
+  }
+  .tb-card-badge {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: var(--tb-code-bg);
+    border: 1px solid var(--tb-line);
+    color: var(--sl-color-gray-2);
+  }
+  .tb-card-arrow {
+    margin-inline-start: auto;
+    color: var(--sl-color-gray-3);
+    display: inline-flex;
+    transition: transform 0.16s ease, color 0.16s ease;
+  }
+  .tb-card-arrow svg {
+    width: 0.95rem;
+    height: 0.95rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tb-card.is-link:hover .tb-card-arrow {
+    color: var(--sl-color-accent-high);
+    transform: translateX(2px);
+  }
+  :global([data-theme='light']) .tb-card.is-link:hover .tb-card-arrow {
+    color: var(--sl-color-accent);
   }
   .tb-card-title {
     font-weight: 650;
     color: var(--sl-color-white);
     font-size: 0.9875rem;
+    letter-spacing: -0.01em;
   }
   .tb-card-body {
     color: var(--sl-color-gray-2);
     font-size: 0.875rem;
-    line-height: 1.6;
+    line-height: 1.58;
   }
   .tb-card-body :global(p) {
     margin: 0;

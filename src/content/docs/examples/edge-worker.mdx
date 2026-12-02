@@ -1,0 +1,86 @@
+---
+title: Edge worker with secrets and cron
+description: Run a JavaScript fetch and scheduled handler in V8 isolates with workspace secrets, custom routes, and live dev reload.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="JavaScript"
+  primitives={['Edge worker', 'V8 isolate', 'Secrets', 'Cron', 'Custom route']}
+  command="tb deploy worker.js --secret UPSTREAM_TOKEN --cron '*/15 * * * *'"
+/>
+
+Edge workers run ES modules in V8 isolates (`workerd`) with millisecond startup. This example
+proxies an authenticated health check, exposes a JSON route, and runs a periodic `scheduled` job
+on a cron expression.
+
+## Code
+
+```js title="worker.js"
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/health") {
+      return Response.json({
+        ok: true,
+        env: env.APP_ENV ?? "production",
+        hasToken: Boolean(env.UPSTREAM_TOKEN),
+      });
+    }
+
+    if (url.pathname === "/echo" && request.method === "POST") {
+      const body = await request.json();
+      return Response.json({ received: body, path: url.pathname });
+    }
+
+    return Response.json({ error: "not found" }, { status: 404 });
+  },
+
+  async scheduled(event, env, ctx) {
+    console.log("cron fired:", event.cron, "env:", env.APP_ENV ?? "production");
+  },
+};
+```
+
+## Deploy and iterate
+
+Store the secret once, then deploy with environment variables and a UTC cron expression:
+
+```sh
+tb secrets set UPSTREAM_TOKEN s3cr3t
+tb deploy worker.js \
+  --env APP_ENV=production \
+  --secret UPSTREAM_TOKEN \
+  --cron "*/15 * * * *"
+```
+
+Test it:
+
+```sh
+curl -sS https://worker-<workspace>.tensorbase.run/health
+```
+
+Watch logs live or redeploy automatically on save while developing:
+
+```sh
+tb logs myproject/worker -f
+tb serve worker.js
+```
+
+To bind your own domain as well, add `--route api.example.com/*` (repeatable) to `tb deploy`.
+
+## How it works
+
+- **Millisecond cold starts:** edge workers run in V8 isolates rather than containers and are
+  billed per million requests.
+- **Secrets on `env`:** workspace secrets passed with `--secret NAME` arrive on `env.NAME`,
+  encrypted at rest and never checked into code.
+- **Public by default:** add `--private` to require a workspace API key
+  (`Authorization: Bearer tbk_…`).
+
+## Next steps
+
+- See all flags and compatibility settings in [Edge workers](/compute/edge-workers/).
+- Manage encrypted values with [Secrets](/compute/secrets/).

@@ -16,7 +16,7 @@ const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
   </nav>
   <div class="tb-actions">
     <div class="tb-search"><Search /></div>
-    <a class="tb-link sl-hidden md:sl-flex" href="https://status.tensorbase.ai">Status</a>
+    <a class="tb-link sl-hidden lg:sl-flex" href="https://status.tensorbase.ai">Status</a>
     <div class="sl-hidden md:sl-flex tb-theme"><ThemeSelect /></div>
     <a class="tb-cta sl-hidden md:sl-flex" href="https://console.tensorbase.ai">Console</a>
   </div>
@@ -26,7 +26,7 @@ const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
   .tb-header {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.75rem;
     height: 100%;
   }
   .tb-title {
@@ -38,16 +38,18 @@ const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
   }
   .tb-tabs {
     display: none;
-    gap: 0.25rem;
+    align-items: center;
+    gap: 0.2rem;
     margin-inline: auto;
   }
   .tb-tabs a {
+    position: relative;
     color: var(--sl-color-gray-2);
     text-decoration: none;
     font-size: 0.875rem;
     font-weight: 500;
-    padding: 0.4rem 0.8rem;
-    border-radius: 999px;
+    padding: 0.4rem 0.72rem;
+    border-radius: 0.5rem;
     white-space: nowrap;
     transition: background 0.15s, color 0.15s;
   }
@@ -58,12 +60,24 @@ const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
   .tb-tabs a[aria-current='page'] {
     color: var(--sl-color-white);
     background: var(--tb-tab-active);
+    font-weight: 600;
+  }
+  .tb-tabs a[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    left: 0.72rem;
+    right: 0.72rem;
+    bottom: -0.82rem;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--sl-color-accent);
   }
   .tb-actions {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.65rem;
     margin-inline-start: auto;
+    flex: none;
   }
   .tb-tabs + .tb-actions {
     margin-inline-start: 0;
@@ -73,6 +87,7 @@ const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
     text-decoration: none;
     font-size: 0.875rem;
     font-weight: 500;
+    white-space: nowrap;
   }
   .tb-link:hover {
     color: var(--sl-color-white);
@@ -84,8 +99,10 @@ const { tab } = locate(Astro.locals.starlightRoute.sidebar as never);
     text-decoration: none;
     font-size: 0.875rem;
     font-weight: 600;
-    padding: 0.4rem 0.95rem;
+    padding: 0.4rem 0.9rem;
     border-radius: 999px;
+    white-space: nowrap;
+    transition: background 0.15s;
   }
   .tb-cta:hover {
     background: var(--tb-accent-strong);

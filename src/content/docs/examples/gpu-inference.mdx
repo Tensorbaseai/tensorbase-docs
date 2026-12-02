@@ -1,0 +1,97 @@
+---
+title: GPU text embeddings API
+description: Serve a PyTorch model on NVIDIA GPUs with priority fallbacks, @app.cls warm loading, and cold containers.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="Python"
+  primitives={['GPU', '@app.cls', '@tb.enter', 'cold_containers', '@app.endpoint']}
+  command="tb deploy embed.py"
+/>
+
+This example deploys a GPU-backed text embedding service. The model loads once per container in
+`@tb.enter`, a priority list (`gpu=["RTX5090", "L40", "RTXA6000"]`) starts on the first GPU type
+with room, and `cold_containers=1` keeps one stopped container on disk so model weights stay
+cached between traffic bursts.
+
+## Code
+
+```python title="embed.py"
+import tensorbase as tb
+
+app = tb.App("embeddings")
+
+# PyTorch 2.7+ ships CUDA 12.8, which runs on both Ada/Ampere and Blackwell GPUs.
+image = tb.Image(python_packages=["torch>=2.7", "sentence-transformers"])
+
+
+@app.cls(
+    gpu=["RTX5090", "L40", "RTXA6000"],
+    image=image,
+    concurrency=8,
+    keep_warm_seconds=120,
+    cold_containers=1,
+)
+class Embedder:
+    @tb.enter
+    def load(self):
+        from sentence_transformers import SentenceTransformer
+
+        self.model = SentenceTransformer("BAAI/bge-small-en-v1.5", device="cuda")
+
+    @tb.method
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        vectors = self.model.encode(texts, normalize_embeddings=True)
+        return vectors.tolist()
+
+
+@app.endpoint(public=True)
+def embed(texts: list[str]) -> dict:
+    vectors = Embedder().encode.remote(texts)
+    return {"count": len(vectors), "dim": len(vectors[0]), "vectors": vectors}
+```
+
+## Deploy and call it
+
+```sh
+tb deploy embed.py
+```
+
+Call the GPU class directly from Python:
+
+```python title="client.py"
+from embed import Embedder
+
+vectors = Embedder().encode.remote([
+    "Serverless GPUs billed per second",
+    "Isolated Firecracker sandboxes for agents",
+])
+print(len(vectors), len(vectors[0]))
+```
+
+Or call the HTTP endpoint with `curl` (replace the URL with the one printed by `tb deploy`):
+
+```sh
+curl -sS https://embed-<workspace>.tensorbase.run \
+  -H 'Content-Type: application/json' \
+  -d '{"texts": ["Serverless GPUs billed per second"]}'
+```
+
+## How it works
+
+- **Priority GPU list:** `gpu=["RTX5090", "L40", "RTXA6000"]` picks the first available type and
+  bills at that type's per-second rate. Check live availability with `GET /v1/gpus`.
+- **Load once per container:** `@tb.enter` runs when the container starts, so every `encode` call
+  reuses the weights already in GPU memory.
+- **Cold containers:** `cold_containers=1` stops one idle container instead of deleting it,
+  keeping the image and Hugging Face cache on disk so the next burst starts faster. While stopped,
+  you pay only for disk storage (`storage.cold_container`), not GPU time.
+- **CPU front door, GPU worker:** the public HTTP endpoint runs on cheap CPU and forwards requests
+  to `Embedder`, so validation or auth never holds a GPU container open.
+
+## Next steps
+
+- Check GPU types, availability states, and cold-container rules in [GPUs](/compute/gpus/).
+- Mount your own model weights from S3 with [Inference from an S3 bucket](/examples/bucket-inference/).

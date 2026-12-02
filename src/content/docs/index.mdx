@@ -1,56 +1,126 @@
 ---
 title: Introduction
-description: Run code for agents and AI apps. Python functions, HTTP endpoints, sandboxes, desktops and volumes, billed per second and free when idle.
+description: Run Python functions, NVIDIA GPUs, HTTP endpoints, sandboxes, Linux desktops, and managed databases — billed per second and free when idle.
 ---
 
-import { Card, Cards } from '../../components';
+import { Card, Cards, Tabs, TabItem } from '../../components';
 
-Tensorbase runs your code on dedicated servers in Europe. Deploy a Python function with one
-command and call it from anywhere. Give an agent its own VM or a full Linux desktop. Keep model
-weights and agent output in volumes that every workload can mount. You pay per second while code
-runs, and nothing while it is scaled to zero.
+Tensorbase is serverless compute for AI apps and agents on dedicated servers in Europe. Deploy a
+Python function or GPU endpoint with one command, spin up an isolated Firecracker VM or full Linux
+desktop for an agent, and attach durable volumes, S3 buckets, or managed Postgres. You pay per
+second while code runs, and nothing while it is scaled to zero.
+
+<div class="tb-hero-code">
+<Tabs>
+  <TabItem label="GPU inference">
+```python title="embed.py"
+import tensorbase as tb
+
+app = tb.App("embeddings")
+image = tb.Image(python_packages=["torch>=2.7", "sentence-transformers"])
+
+@app.cls(gpu=["RTX5090", "L40", "RTXA6000"], image=image, cold_containers=1)
+class Embedder:
+    @tb.enter
+    def load(self):
+        from sentence_transformers import SentenceTransformer
+        self.model = SentenceTransformer("BAAI/bge-small-en-v1.5", device="cuda")
+
+    @tb.method
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        return self.model.encode(texts, normalize_embeddings=True).tolist()
+```
+```sh
+pip install tensorbase-sdk && tb login
+tb deploy embed.py
+```
+  </TabItem>
+  <TabItem label="Web endpoint">
+```python title="api.py"
+import tensorbase as tb
+
+app = tb.App("hello")
+
+@app.endpoint(public=True)
+def greet(name: str = "world") -> dict:
+    return {"message": f"hello, {name}"}
+```
+```sh
+tb deploy api.py
+# https://greet-<workspace>.tensorbase.run/?name=ada
+```
+  </TabItem>
+  <TabItem label="Agent sandbox">
+```python title="run_agent.py"
+import tensorbase as tb
+
+with tb.Sandbox.create(image="python:3.12-slim", ttl=600) as sb:
+    sb.write_file("/workspace/script.py", "print(sum(range(100)))")
+    res = sb.exec("python /workspace/script.py")
+    print(res.stdout)  # 4950
+```
+  </TabItem>
+  <TabItem label="Linux desktop">
+```python title="browse.py"
+import tensorbase as tb
+
+desk = tb.Desktop.create(name="research")
+desk.act([
+    {"type": "browser_open", "url": "https://docs.tensorbase.ai"},
+    {"type": "wait", "seconds": 2},
+], screenshot=True)
+print("Watch live:", desk.live_url())
+```
+  </TabItem>
+</Tabs>
+</div>
+
+## Start here
 
 <Cards cols={2}>
-  <Card title="Quickstart" icon="rocket" href="/start/quickstart/">
-    Install the CLI, deploy a function and an endpoint, and call them. About five minutes.
+  <Card title="Quickstart" icon="rocket" badge="5 min" href="/start/quickstart/">
+    Install the CLI, deploy a function and an HTTP endpoint, and call them from Python or curl.
   </Card>
-  <Card title="Sandbox quickstart" icon="seti:shell" href="/start/sandbox-quickstart/">
-    Run code in an isolated sandbox and retrieve its output.
+  <Card title="Sandbox quickstart" icon="seti:shell" badge="Agents" href="/start/sandbox-quickstart/">
+    Boot an isolated Firecracker VM, run agent-written code, and snapshot warm environments.
   </Card>
-  <Card title="Core concepts" icon="open-book" href="/start/concepts/">
-    Workspaces, apps, deployments and containers, and how they fit together.
+  <Card title="Run on NVIDIA GPUs" icon="sun" badge="GPU" href="/compute/gpus/">
+    Request RTX 5090, L40, RTX A6000, A100, or H100 GPUs with priority fallbacks and cold containers.
+  </Card>
+  <Card title="Explore examples" icon="laptop" badge="10 guides" href="/examples/">
+    Complete, runnable programs for GPU inference, sandboxes, desktops, FastAPI, Postgres, and edge workers.
   </Card>
 </Cards>
 
-## What you can run
+## Platform building blocks
 
 <Cards cols={3}>
   <Card title="Functions" icon="seti:python" href="/compute/functions/">
-    Call Python with `.remote()`, `.map()` and `.spawn()`.
+    Call Python remotely with `.remote()`, `.map()`, `.spawn()`, and stateful `@app.cls` containers.
   </Card>
-  <Card title="Endpoints" icon="external" href="/compute/endpoints/">
-    HTTP handlers and ASGI apps at an HTTPS URL. They scale to zero.
+  <Card title="Endpoints & ASGI" icon="external" href="/compute/endpoints/">
+    HTTP handlers, FastAPI/Starlette apps, and `@app.realtime` WebSockets that scale to zero.
   </Card>
-  <Card title="Task queues" icon="list-format" href="/compute/task-queues/">
-    Background work with retries. Containers scale with the queue.
+  <Card title="GPUs" icon="sun" href="/compute/gpus/">
+    Dedicated NVIDIA GPUs for functions, endpoints, task queues, and sandboxes, billed per second.
   </Card>
-  <Card title="Edge workers" icon="seti:javascript" href="/compute/edge-workers/">
-    `fetch` handlers in V8 isolates, on your own domain.
+  <Card title="Task queues & schedules" icon="list-format" href="/compute/task-queues/">
+    Background jobs with retries, queue-driven autoscaling, and UTC cron schedules.
   </Card>
   <Card title="Sandboxes" icon="seti:shell" href="/agents/sandboxes/">
-    Firecracker VMs for code your agents write: exec, files, ports and snapshots.
+    Firecracker VMs for untrusted code: exec, file APIs, preview ports, egress control, and snapshots.
   </Card>
-  <Card title="Desktops" icon="laptop" href="/agents/desktops/">
-    A Linux desktop with Chrome for computer-use agents, with a live view.
+  <Card title="Desktops & computer use" icon="laptop" href="/agents/desktops/">
+    Linux desktops with Chrome, mouse/keyboard actions, Playwright CDP, and live noVNC streams.
   </Card>
-  <Card title="Volumes" icon="seti:folder" href="/storage/volumes/">
-    Durable files shared by functions, sandboxes and desktops.
+  <Card title="Volumes & S3 buckets" icon="seti:folder" href="/storage/volumes/">
+    Shared durable volumes and read/write S3 bucket mounts across functions, sandboxes, and desktops.
   </Card>
-  <Card title="Schedules" icon="seti:clock" href="/compute/schedules/">
-    Cron jobs for functions and edge workers.
+  <Card title="Managed databases" icon="seti:db" href="/storage/databases/">
+    Postgres and Redis instances that scale to zero and wake automatically on connection.
   </Card>
-  <Card title="Images and secrets" icon="seti:docker" href="/compute/images/">
-    Dependencies built once and cached, and encrypted credentials.
+  <Card title="Edge workers & GitHub" icon="seti:javascript" href="/compute/edge-workers/">
+    Millisecond V8 isolate workers, push-to-deploy GitHub links, and GitHub Actions runners.
   </Card>
 </Cards>
 
@@ -58,14 +128,15 @@ runs, and nothing while it is scaled to zero.
 
 | Interface | Use it for |
 | --- | --- |
-| [`tb` CLI](/sdks/cli/) | Deploying code, managing volumes, secrets, keys, sandboxes and desktops |
-| [Python SDK](/sdks/python/) (`pip install tensorbase-sdk`) | Defining apps, and calling functions and machines from Python |
-| [JavaScript SDK](/sdks/javascript/) (`npm install @tensorbase/sdk`) | Calling functions, and driving volumes, sandboxes and desktops from Node.js |
-| [HTTP API](/api-reference/) at `https://gateway.tensorbase.ai/v1` | Everything, from any language |
-| [Console](https://console.tensorbase.ai) | Watching deployments, logs, usage and desktops, and managing your workspace |
+| [`tb` CLI](/sdks/cli/) | Deploying apps and edge workers, managing volumes, secrets, databases, sandboxes, and desktops |
+| [Python SDK](/sdks/python/) (`pip install tensorbase-sdk`) | Defining apps, GPUs, and classes, and calling functions and machines from Python |
+| [JavaScript SDK](/sdks/javascript/) (`npm install @tensorbase/sdk`) | Calling functions and driving volumes, sandboxes, and desktops from Node.js |
+| [HTTP API](/api-reference/) at `https://gateway.tensorbase.ai/v1` | Full platform control from any language |
+| [MCP server & AI tools](/start/ai-tools/) | Letting Claude Code, Cursor, or custom agents run sandboxes, desktops, and functions via `tb mcp` |
+| [Console](https://console.tensorbase.ai) | Inspecting deployments, logs, usage, GPUs, and live desktops in the browser |
 
-:::tip[For agents]
-Every page is also plain Markdown: add `.md` to the URL, or use **Copy page** above. An index of
-the whole site is at [`/llms.txt`](/llms.txt), and everything in one file at
-[`/llms-full.txt`](/llms-full.txt).
+:::tip[Built for coding agents]
+Every docs page is also plain Markdown: add `.md` to any URL, use **Copy page** above, or point
+your agent at [`/llms.txt`](/llms.txt) and [`/llms-full.txt`](/llms-full.txt). See
+[Use with AI and MCP](/start/ai-tools/) to connect Claude Code or Cursor directly to your workspace.
 :::

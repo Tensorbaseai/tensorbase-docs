@@ -1,0 +1,72 @@
+---
+title: Use with AI and MCP
+description: Connect Claude Code, Cursor, and other coding agents to Tensorbase via MCP and Markdown docs.
+---
+
+import { Tabs, TabItem } from '../../../components';
+
+Tensorbase ships a built-in Model Context Protocol (MCP) server and plain-Markdown documentation
+so coding agents can read docs accurately and run sandboxes, desktops, functions, and tasks inside
+your workspace.
+
+## Connect an MCP client
+
+You can run the MCP server locally over stdio with `tb mcp` (using your `tb login` session), or
+connect remotely to `https://gateway.tensorbase.ai/mcp` with a workspace API key.
+
+<Tabs>
+  <TabItem label="Claude Code">
+```sh
+claude mcp add tensorbase -- tb mcp
+```
+  </TabItem>
+  <TabItem label="Cursor">
+Add to `.cursor/mcp.json` (or your global MCP config):
+
+```json title=".cursor/mcp.json"
+{
+  "mcpServers": {
+    "tensorbase": {
+      "command": "tb",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+  </TabItem>
+  <TabItem label="Remote MCP (HTTP)">
+Point any Streamable HTTP MCP client at:
+
+```text
+https://gateway.tensorbase.ai/mcp
+```
+
+Send your workspace API key in the `Authorization` header:
+
+```http
+Authorization: Bearer tbk_...
+```
+
+See the [MCP endpoint reference](/api-reference/mcp/mcp/).
+  </TabItem>
+</Tabs>
+
+## What agents can do over MCP
+
+The MCP server exposes tools for your active workspace:
+
+| Area | Tools |
+| --- | --- |
+| **Sandboxes** | `create_sandbox`, `list_sandboxes`, `fork_sandbox`, `delete_sandbox`, `exec`, `read_file`, `write_file`, `search_files`, `start_process`, `list_processes`, `process_output`, `stop_process`, `expose_port` |
+| **Desktops** | `list_desktops`, `desktop_screenshot`, `desktop_act` |
+| **Functions & logs** | `list_deployments`, `invoke_function`, `enqueue_task`, `get_task`, `get_logs` |
+| **Queues & dicts** | `queue_put`, `queue_get`, `dict_get`, `dict_set` |
+| **Workspace** | `list_workspaces`, `get_usage` |
+
+## Give your agent the docs
+
+Every page on `docs.tensorbase.ai` is published as clean Markdown alongside its HTML page:
+
+- **Index for agents:** [`https://docs.tensorbase.ai/llms.txt`](https://docs.tensorbase.ai/llms.txt) — titles, descriptions, and `.md` links for every docs page, example, and API endpoint.
+- **Full single file:** [`https://docs.tensorbase.ai/llms-full.txt`](https://docs.tensorbase.ai/llms-full.txt) — the complete site concatenated into one Markdown file.
+- **Any single page:** append `.md` to any URL (for example, [`/compute/gpus.md`](/compute/gpus.md) or [`/examples/gpu-inference.md`](/examples/gpu-inference.md)), or click **Copy page** at the top right of any page.

@@ -1,0 +1,118 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import type { ComponentProps } from 'astro/types';
+
+interface Props {
+  title: string;
+  href: string;
+  category: string;
+  categoryId: string;
+  icon?: ComponentProps<typeof Icon>['name'];
+  tags?: string[];
+  runtime?: string;
+}
+const { title, href, category, categoryId, icon = 'rocket', tags = [], runtime = 'Python' } = Astro.props;
+---
+
+<a class="tb-ex-card" href={href} data-category={categoryId}>
+  <div class="tb-ex-head">
+    <span class="tb-ex-icon"><Icon name={icon} size="1.1rem" /></span>
+    <span class="tb-ex-cat">{category}</span>
+    <span class="tb-ex-runtime">{runtime}</span>
+  </div>
+  <h3 class="tb-ex-title">{title}</h3>
+  <p class="tb-ex-desc"><slot /></p>
+  {tags.length > 0 && (
+    <div class="tb-ex-tags">
+      {tags.map((t) => <span class="tb-ex-tag">{t}</span>)}
+    </div>
+  )}
+</a>
+
+<style>
+  .tb-ex-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 1.25rem;
+    border: 1px solid var(--tb-line);
+    border-radius: 0.9rem;
+    background: var(--tb-surface);
+    text-decoration: none !important;
+    color: inherit;
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .tb-ex-card:hover {
+    border-color: color-mix(in srgb, var(--sl-color-accent) 65%, var(--tb-line));
+    background: var(--tb-surface-elevated);
+    transform: translateY(-2px);
+    box-shadow: var(--tb-card-shadow);
+  }
+  .tb-ex-card[hidden] {
+    display: none;
+  }
+  .tb-ex-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .tb-ex-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 0.5rem;
+    background: var(--tb-accent-soft);
+    color: var(--sl-color-accent-high);
+    flex: none;
+  }
+  :global([data-theme='light']) .tb-ex-icon {
+    color: var(--sl-color-accent);
+  }
+  .tb-ex-cat {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--sl-color-gray-3);
+  }
+  .tb-ex-runtime {
+    margin-inline-start: auto;
+    font-family: var(--sl-font-mono);
+    font-size: 0.6875rem;
+    color: var(--sl-color-gray-3);
+    background: var(--tb-code-bg);
+    border: 1px solid var(--tb-line);
+    border-radius: 0.4rem;
+    padding: 0.08rem 0.42rem;
+  }
+  .tb-ex-title {
+    margin: 0.15rem 0 0 !important;
+    font-size: 1.03rem !important;
+    font-weight: 650 !important;
+    line-height: 1.35 !important;
+    letter-spacing: -0.015em;
+    color: var(--sl-color-white) !important;
+  }
+  .tb-ex-desc {
+    margin: 0 !important;
+    font-size: 0.875rem;
+    line-height: 1.58;
+    color: var(--sl-color-gray-2);
+    flex: 1;
+  }
+  .tb-ex-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+  }
+  .tb-ex-tag {
+    font-family: var(--sl-font-mono);
+    font-size: 0.6875rem;
+    color: var(--sl-color-gray-2);
+    background: var(--tb-code-bg);
+    border: 1px solid var(--tb-line);
+    border-radius: 999px;
+    padding: 0.12rem 0.5rem;
+  }
+</style>

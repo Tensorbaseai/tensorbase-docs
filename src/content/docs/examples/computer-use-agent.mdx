@@ -1,0 +1,86 @@
+---
+title: Browser & computer-use agent on a desktop
+description: Drive Chrome on a Linux desktop with mouse/keyboard actions, Playwright over CDP, screenshots, and a live viewer.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="Python"
+  primitives={['Desktop', 'desk.act()', 'desk.cdp_url()', 'desk.live_url()', 'desk.sleep()']}
+  command="python research_desktop.py"
+/>
+
+This script creates a persistent Linux desktop with Chrome, drives the browser using the
+computer-use API (`desk.act`), attaches Playwright over Chrome DevTools Protocol (`desk.cdp_url`)
+for structured DOM extraction, and prints a view-only noVNC URL so a human can watch in real time.
+
+## Code
+
+```python title="research_desktop.py"
+import tensorbase as tb
+from playwright.sync_api import sync_playwright
+
+# Create a desktop with a custom banner color and label for the live viewer.
+desk = tb.Desktop.create(
+    name="research",
+    idle_timeout=600,
+    look={"display_name": "Research agent", "color": "#6676ff"},
+)
+
+try:
+    # One-time URL (valid for 60 s) so a human can watch the session live.
+    print("Watch live:", desk.live_url())
+
+    # 1. Drive the desktop visually with mouse/keyboard actions and capture a screenshot.
+    result = desk.act(
+        [
+            {"type": "browser_open", "url": "https://news.ycombinator.com"},
+            {"type": "wait", "seconds": 2},
+            {"type": "scroll", "direction": "down", "amount": 3, "x": 640, "y": 400},
+        ],
+        screenshot=True,
+    )
+    with open("hn.png", "wb") as f:
+        f.write(result["screenshot"])
+    print("Saved hn.png")
+
+    # 2. Switch to Playwright over CDP when you want structured DOM access.
+    with sync_playwright() as p:
+        browser = p.chromium.connect_over_cdp(desk.cdp_url())
+        page = browser.contexts[0].pages[0]
+        titles = page.eval_on_selector_all(
+            ".titleline > a",
+            "els => els.slice(0, 5).map(e => ({ title: e.textContent, href: e.href }))",
+        )
+        for item in titles:
+            print(f"- {item['title']} ({item['href']})")
+        browser.close()
+finally:
+    # Sleep saves memory and stops compute billing; call desk.delete() when finished.
+    desk.sleep()
+```
+
+## Run it
+
+```sh
+pip install tensorbase-sdk playwright
+python research_desktop.py
+```
+
+## How it works
+
+- **Hybrid control:** `desk.act([...], screenshot=True)` runs mouse, keyboard, scroll, and
+  `browser_open` steps in order and returns the final PNG screenshot in one round trip. When an
+  agent needs exact text or selectors, `desk.cdp_url()` opens a one-time Chrome DevTools Protocol
+  URL for Playwright or Puppeteer.
+- **Human in the loop:** `desk.live_url()` gives a view-only noVNC stream. Pass `control=True`
+  (`desk.live_url(control=True)`) when a human needs to sign in or take over mouse and keyboard.
+- **Pause without losing state:** `desk.sleep()` freezes RAM and stops compute billing while
+  keeping open tabs and `/home/agent` intact. Any later API call wakes it in a fraction of a
+  second.
+
+## Next steps
+
+- See every action type and screenshot option in [Computer use](/agents/computer-use/).
+- Read how desktop sleep, persistence, and stream tickets work in [Desktops](/agents/desktops/).

@@ -1,30 +1,149 @@
 ---
 title: Examples
-description: Complete, runnable programs that combine functions, task queues, volumes, sandboxes and schedules.
+description: Complete, runnable programs across GPUs, sandboxes, desktops, FastAPI, Postgres, S3 buckets, edge workers, and task queues.
 ---
 
-import { Card, Cards } from '../../../components';
+import { ExampleGallery, ExampleCard, Card, Cards } from '../../../components';
 
-Each example is a complete program: deploy it, run it, and change it. They build on the
-[quickstart](/start/quickstart/), and every call they use is documented on the feature pages.
+Every example is a complete program you can deploy, run, and adapt. Filter by category or pick one
+from the sidebar.
+
+<ExampleGallery
+  categories={[
+    { id: 'gpus', label: 'GPUs & AI' },
+    { id: 'agents', label: 'Agents & Sandboxes' },
+    { id: 'apis', label: 'APIs & Backends' },
+    { id: 'jobs', label: 'Jobs & Automation' },
+  ]}
+>
+  <ExampleCard
+    title="GPU text embeddings API"
+    href="/examples/gpu-inference/"
+    category="GPUs & AI"
+    categoryId="gpus"
+    icon="sun"
+    runtime="Python"
+    tags={['GPU', '@app.cls', 'cold_containers', 'endpoint']}
+  >
+    Serve a PyTorch embedding model on NVIDIA GPUs with priority fallbacks, warm model loading, and stopped cold containers.
+  </ExampleCard>
+
+  <ExampleCard
+    title="Inference from an S3 bucket"
+    href="/examples/bucket-inference/"
+    category="GPUs & AI"
+    categoryId="gpus"
+    icon="seti:folder"
+    runtime="Python"
+    tags={['S3 bucket', '@app.function', 'secrets']}
+  >
+    Mount your own S3-compatible bucket into a function, read model weights as local files, and write results back.
+  </ExampleCard>
+
+  <ExampleCard
+    title="Run agent-written code in a sandbox"
+    href="/examples/agent-sandbox/"
+    category="Agents & Sandboxes"
+    categoryId="agents"
+    icon="seti:shell"
+    runtime="Python"
+    tags={['Sandbox', 'Firecracker', 'Snapshots']}
+  >
+    Execute untrusted Python inside an isolated microVM and snapshot the warm environment so subsequent runs start fast.
+  </ExampleCard>
+
+  <ExampleCard
+    title="A locked-down coding agent"
+    href="/examples/locked-down-agent/"
+    category="Agents & Sandboxes"
+    categoryId="agents"
+    icon="seti:lock"
+    runtime="Python"
+    tags={['Sandbox', 'Egress allow list', 'Preview port']}
+  >
+    Let an agent install packages from an allow list, cut outbound network access, and inspect its server through a port preview.
+  </ExampleCard>
+
+  <ExampleCard
+    title="Browser & computer-use agent on a desktop"
+    href="/examples/computer-use-agent/"
+    category="Agents & Sandboxes"
+    categoryId="agents"
+    icon="laptop"
+    runtime="Python"
+    tags={['Desktop', 'Computer use', 'Playwright CDP', 'noVNC']}
+  >
+    Drive Chrome on a dedicated Linux desktop with mouse/keyboard actions, Playwright over CDP, screenshots, and a live viewer URL.
+  </ExampleCard>
+
+  <ExampleCard
+    title="An API on managed Postgres"
+    href="/examples/postgres-api/"
+    category="APIs & Backends"
+    categoryId="apis"
+    icon="seti:db"
+    runtime="Python"
+    tags={['Postgres', '@app.endpoint', 'scale to zero']}
+  >
+    Deploy a serverless HTTP endpoint backed by a managed Postgres database that scales to zero when idle.
+  </ExampleCard>
+
+  <ExampleCard
+    title="FastAPI service and WebSocket stream"
+    href="/examples/fastapi-app/"
+    category="APIs & Backends"
+    categoryId="apis"
+    icon="external"
+    runtime="Python"
+    tags={['FastAPI', '@app.asgi', '@app.realtime', 'WebSockets']}
+  >
+    Ship a multi-route FastAPI app alongside a streaming WebSocket handler in one deployment file.
+  </ExampleCard>
+
+  <ExampleCard
+    title="Edge worker with secrets and cron"
+    href="/examples/edge-worker/"
+    category="APIs & Backends"
+    categoryId="apis"
+    icon="seti:javascript"
+    runtime="JavaScript"
+    tags={['Edge worker', 'V8 isolate', 'Cron', 'Secrets']}
+  >
+    Run a millisecond-startup JavaScript fetch handler on your own domain with encrypted secrets and scheduled runs.
+  </ExampleCard>
+
+  <ExampleCard
+    title="Batch images with a task queue"
+    href="/examples/image-pipeline/"
+    category="Jobs & Automation"
+    categoryId="jobs"
+    icon="list-format"
+    runtime="Python"
+    tags={['Task queue', 'Volume', 'Retries']}
+  >
+    Resize a folder of photos in parallel with automatic retries and save the outputs to a shared volume.
+  </ExampleCard>
+
+  <ExampleCard
+    title="A nightly report on a schedule"
+    href="/examples/nightly-report/"
+    category="Jobs & Automation"
+    categoryId="jobs"
+    icon="seti:clock"
+    runtime="Python"
+    tags={['@app.schedule', 'Cron', 'Volume']}
+  >
+    Run a Python job every night on a UTC cron expression and inspect its output files from a durable volume.
+  </ExampleCard>
+</ExampleGallery>
+
+## New to Tensorbase?
 
 <Cards cols={2}>
-  <Card title="Batch images with a task queue" icon="list-format" href="/examples/image-pipeline/">
-    Resize a folder of photos in parallel, with retries, and keep the output in a volume.
+  <Card title="5-minute Quickstart" icon="rocket" href="/start/quickstart/">
+    Install the CLI, authenticate, and deploy your first function and HTTP endpoint.
   </Card>
-  <Card title="Run agent-written code in a sandbox" icon="seti:shell" href="/examples/agent-sandbox/">
-    Execute untrusted Python in a microVM, then snapshot the warm environment for the next run.
-  </Card>
-  <Card title="A nightly report" icon="seti:clock" href="/examples/nightly-report/">
-    Run a function on a cron schedule and read its output from a volume.
-  </Card>
-  <Card title="An API on managed Postgres" icon="seti:db" href="/examples/postgres-api/">
-    An HTTP endpoint backed by a Postgres database that scales to zero with it.
-  </Card>
-  <Card title="Inference from an S3 bucket" icon="seti:folder" href="/examples/bucket-inference/">
-    Load model weights from your own bucket and write results back to it.
-  </Card>
-  <Card title="A locked-down coding agent" icon="seti:lock" href="/examples/locked-down-agent/">
-    Let an agent install packages from an allow list, then cut the network and inspect its server through a tunnel.
+  <Card title="Use with AI and MCP" icon="star" href="/start/ai-tools/">
+    Connect Claude Code or Cursor to your workspace with `tb mcp` and Markdown docs.
   </Card>
 </Cards>

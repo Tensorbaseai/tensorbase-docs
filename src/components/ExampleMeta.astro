@@ -1,0 +1,84 @@
+---
+interface Props {
+  runtime?: string;
+  primitives: string[];
+  command?: string;
+}
+const { runtime = 'Python', primitives, command } = Astro.props;
+---
+
+<div class="tb-ex-meta not-content">
+  <div class="tb-ex-meta-row">
+    <span class="tb-ex-meta-label">Runtime</span>
+    <span class="tb-ex-meta-chip">{runtime}</span>
+    <span class="tb-ex-meta-sep" aria-hidden="true">·</span>
+    <span class="tb-ex-meta-label">Uses</span>
+    <div class="tb-ex-meta-chips">
+      {primitives.map((p) => <span class="tb-ex-meta-chip">{p}</span>)}
+    </div>
+  </div>
+  {command && (
+    <div class="tb-ex-meta-cmd">
+      <span class="tb-ex-meta-label">Run</span>
+      <code>{command}</code>
+    </div>
+  )}
+</div>
+
+<style>
+  .tb-ex-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.85rem 1rem;
+    margin-block: 0.5rem 1.5rem;
+    border: 1px solid var(--tb-line);
+    border-radius: 0.75rem;
+    background: var(--tb-surface);
+    font-size: 0.8125rem;
+  }
+  .tb-ex-meta-row,
+  .tb-ex-meta-cmd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .tb-ex-meta-label {
+    font-weight: 600;
+    color: var(--sl-color-gray-3);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .tb-ex-meta-sep {
+    color: var(--sl-color-gray-4);
+    margin-inline: 0.15rem;
+  }
+  .tb-ex-meta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .tb-ex-meta-chip {
+    font-family: var(--sl-font-mono);
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-1);
+    background: var(--tb-code-bg);
+    border: 1px solid var(--tb-line);
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+  }
+  .tb-ex-meta-cmd code {
+    font-family: var(--sl-font-mono);
+    font-size: 0.8rem;
+    color: var(--sl-color-accent-high);
+    background: var(--tb-code-bg);
+    border: 1px solid var(--tb-line);
+    border-radius: 0.4rem;
+    padding: 0.15rem 0.5rem;
+  }
+  :global([data-theme='light']) .tb-ex-meta-cmd code {
+    color: var(--sl-color-accent);
+  }
+</style>

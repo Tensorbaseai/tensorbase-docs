@@ -58,7 +58,7 @@ export const tabs = [
     link: '/examples/',
     sidebar: [
       { label: 'Overview', items: ['examples'] },
-      { label: 'GPUs and AI', items: ['examples/gpu-inference', 'examples/llm-chat', 'examples/bucket-inference'] },
+      { label: 'GPUs and AI', items: ['examples/gpu-inference', 'examples/llm-chat', 'examples/ollama', 'examples/vllm-endpoint', 'examples/bucket-inference'] },
       { label: 'Agents and sandboxes', items: ['examples/agent-sandbox', 'examples/locked-down-agent', 'examples/computer-use-agent'] },
       { label: 'APIs and backends', items: ['examples/postgres-api', 'examples/fastapi-app', 'examples/edge-worker'] },
       { label: 'Jobs and automation', items: ['examples/image-pipeline', 'examples/nightly-report'] },

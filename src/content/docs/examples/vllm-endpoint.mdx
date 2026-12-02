@@ -1,0 +1,113 @@
+---
+title: OpenAI-compatible vLLM endpoint
+description: Run vLLM on a Tensorbase GPU as a service, with the model cached in a volume and an API key checked by vLLM.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="Python"
+  primitives={['Service', 'GPU', 'vLLM', 'Volume', 'Secrets']}
+  command="python qwen.py"
+/>
+
+A [vLLM](https://docs.vllm.ai) server answers the OpenAI chat completions API, so any OpenAI
+client can talk to it. This example runs the stock `vllm/vllm-openai` image as a
+[service](/compute/deployments/): there is no Python handler and no build step of your own, just a
+command and a port. The checkpoint is cached in a volume on the first boot, and vLLM checks the
+Bearer key itself.
+
+## Code
+
+```python title="qwen.py"
+import tensorbase as tb
+
+MODEL = "Qwen/Qwen3-8B-FP8"
+SERVED_MODEL_NAME = "qwen3-8b"
+VLLM_IMAGE = "vllm/vllm-openai:v0.34.0"  # Qwen3 needs vLLM >= 0.17
+HF_HOME = "/models"  # weights volume
+VLLM_CACHE = "/cache"  # torch.compile artifacts
+PORT = 8000
+
+# One shell line, so $VLLM_API_KEY is read from the secret at boot instead of being baked into
+# the deployment.
+COMMAND = (
+    f"exec vllm serve {MODEL} --served-model-name {SERVED_MODEL_NAME}"
+    ' --api-key "${VLLM_API_KEY:?VLLM_API_KEY secret is missing}"'
+    f" --host 0.0.0.0 --port {PORT}"
+    " --max-model-len 8192 --kv-cache-dtype fp8"
+    " --gpu-memory-utilization 0.95 --max-num-seqs 8"
+    " --reasoning-parser qwen3"
+    " --enable-auto-tool-choice --tool-call-parser qwen3_coder"
+    " --disable-log-requests"
+)
+
+qwen = tb.Service(
+    "qwen", app="llm", image=VLLM_IMAGE, command=COMMAND, port=PORT,
+    gpu="L40", cpu=4, memory="8Gi",  # 8 GiB is the most host memory a workload can request
+    volumes=[tb.Volume("qwen-hf-cache", HF_HOME), tb.Volume("qwen-vllm-cache", VLLM_CACHE)],
+    env={"HF_HOME": HF_HOME, "VLLM_CACHE_ROOT": VLLM_CACHE, "TORCHINDUCTOR_COMPILE_THREADS": "1"},
+    secrets=["VLLM_API_KEY"],
+    keep_warm_seconds=60,
+    max_containers=1,  # one GPU ever: a hard ceiling on the bill
+    public=True,  # the URL is public; vLLM checks the Bearer key
+)
+
+if __name__ == "__main__":
+    qwen.deploy()
+```
+
+## Deploy and call it
+
+```sh
+tb volume create qwen-hf-cache
+tb volume create qwen-vllm-cache
+tb secrets set VLLM_API_KEY sk-$(openssl rand -hex 24)
+python qwen.py
+```
+
+`deploy()` copies the vLLM image into the workspace (once per image) and creates the service. The
+first request starts a GPU and downloads the checkpoint into `qwen-hf-cache`; later boots read it
+back instead of downloading it again. Follow the container with `tb logs llm/qwen -f`.
+
+Then use the printed URL with the OpenAI SDK:
+
+```python
+import os
+
+from openai import OpenAI
+
+client = OpenAI(base_url="https://qwen-<workspace>.tensorbase.run/v1", api_key=os.environ["VLLM_API_KEY"])
+print(client.chat.completions.create(model="qwen3-8b", messages=[{"role": "user", "content": "Why is the sky blue?"}]).choices[0].message.content)
+```
+
+Or with `curl`:
+
+```sh
+curl -sS https://qwen-<workspace>.tensorbase.run/v1/chat/completions \
+  -H "Authorization: Bearer $VLLM_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "qwen3-8b", "messages": [{"role": "user", "content": "Why is the sky blue?"}]}'
+```
+
+## How it works
+
+- **A service, not a handler:** `Service` deploys `kind: service`. The container runs `command`
+  (or the image's entrypoint) and Tensorbase routes requests to `port`; there is no Python runner
+  in the container. It scales to zero and `keep_warm_seconds` keeps it up between nearby requests.
+- **The checkpoint lives in a volume:** `HF_HOME` points at the `qwen-hf-cache` mount, so the
+  first boot's download survives restarts. The second volume keeps `torch.compile` artifacts.
+- **The key never enters the deployment:** the command is one shell line and reads
+  `$VLLM_API_KEY`, which Tensorbase sets from the workspace secret. `public=True` only means the
+  URL needs no workspace key; vLLM rejects requests without the Bearer key.
+- **One replica:** `max_containers=1` caps the service at one GPU. Raise it only if you want
+  several replicas behind the URL, each billed per second.
+- **Mind the memory cap:** a workload can request at most 8 GiB of host memory. This 8B
+  checkpoint fits; a larger checkpoint needs more, so check the boot on the type you choose.
+
+## Next steps
+
+- GPU types, prices and availability: [GPUs](/compute/gpus/).
+- Volumes and their commit behaviour: [Volumes](/storage/volumes/).
+- Public versus API-key URLs: [Deployments](/compute/deployments/).
+- No vLLM? [Run Ollama on a GPU](/examples/ollama/) is a one-file alternative.

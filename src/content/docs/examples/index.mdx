@@ -41,6 +41,30 @@ from the sidebar.
   </ExampleCard>
 
   <ExampleCard
+    title="Run Ollama on a GPU"
+    href="/examples/ollama/"
+    category="GPUs & AI"
+    categoryId="gpus"
+    icon="seti:docker"
+    runtime="Python"
+    tags={['GPU', 'Ollama', 'on_start', 'Streaming']}
+  >
+    Bake an Ollama model into the image, start the server once per container, and stream chat replies over HTTP.
+  </ExampleCard>
+
+  <ExampleCard
+    title="OpenAI-compatible vLLM endpoint"
+    href="/examples/vllm-endpoint/"
+    category="GPUs & AI"
+    categoryId="gpus"
+    icon="server"
+    runtime="Python"
+    tags={['Service', 'GPU', 'vLLM', 'Volume']}
+  >
+    Run the vLLM server image on a GPU, cache the checkpoint in a volume, and answer OpenAI chat requests behind an API key.
+  </ExampleCard>
+
+  <ExampleCard
     title="Inference from an S3 bucket"
     href="/examples/bucket-inference/"
     category="GPUs & AI"

@@ -1,0 +1,109 @@
+---
+title: Run Ollama on a GPU
+description: Serve an Ollama model from a Tensorbase GPU with the model baked into the image, and stream chat replies over HTTP.
+---
+
+import { ExampleMeta } from '../../../components';
+
+<ExampleMeta
+  runtime="Python"
+  primitives={['GPU', 'Ollama', 'on_start', 'Streaming', 'tb.Image']}
+  command="tb deploy ollama.py"
+/>
+
+[Ollama](https://ollama.com) runs models from its own registry with one command. This example runs
+`ollama serve` inside a GPU container, pulls the model while the image builds so a cold start does
+not wait for a download, and streams `/api/chat` replies back as they are generated.
+
+## Code
+
+```python title="ollama.py"
+import json
+import subprocess
+import time
+import urllib.request
+
+import tensorbase as tb
+
+app = tb.App("ollama")
+
+MODEL = "qwen2.5:0.5b"  # any Ollama tag; a different one rebuilds the image
+
+# The Ollama image ships the server and the CUDA runtime. It has no Python, and the SDK needs it.
+image = tb.Image(
+    base="ollama/ollama",
+    apt_packages=["python3"],
+    # Pull the model while the image builds, not on every container start.
+    commands=[f"ollama serve & pid=$!; sleep 3; ollama pull {MODEL}; s=$?; kill $pid; exit $s"],
+)
+
+
+def start():
+    server = subprocess.Popen(["ollama", "serve"])
+    for _ in range(60):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1)
+            return server
+        except OSError:
+            time.sleep(0.5)
+    raise RuntimeError("ollama did not start")
+
+
+@app.endpoint(public=True, gpu=["L40", "RTXA6000"], image=image, memory="8Gi", concurrency=1,
+              timeout=300, on_start=start)
+def chat(messages: list[dict], context=None):
+    body = json.dumps({"model": MODEL, "messages": messages, "stream": True}).encode()
+    req = urllib.request.Request("http://127.0.0.1:11434/api/chat", body,
+                                 {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as res:
+        for line in res:
+            content = (json.loads(line).get("message") or {}).get("content")
+            if content:
+                yield content
+```
+
+## Deploy and call it
+
+```sh
+tb deploy ollama.py
+```
+
+Building the image takes a few minutes the first time: it installs Python, starts the server and
+pulls the model. The build is cached by its specification, so later deploys reuse it.
+
+Stream a reply over HTTP (replace the URL with the one printed by `tb deploy`):
+
+```sh
+curl -N https://chat-<workspace>.tensorbase.run \
+  -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "Why is the sky blue?"}]}'
+```
+
+From Python, call the deployed function without importing it:
+
+```python
+import tensorbase as tb
+
+chat = tb.Function.lookup("ollama", "chat")
+for delta in chat.remote_gen(messages=[{"role": "user", "content": "Hi"}]):
+    print(delta, end="", flush=True)
+```
+
+## How it works
+
+- **The model lives in the image.** `commands` run while the image builds, so `ollama pull`
+  happens once per `MODEL` instead of on every cold start.
+- **`on_start` starts the server.** `ollama serve` listens on `127.0.0.1:11434` inside the
+  container; the handler reaches it over loopback. Its log lines appear in `tb logs ollama/chat`.
+- **The first request loads the weights** into memory: seconds for this 0.5B model, more for
+  larger ones. `OLLAMA_KEEP_ALIVE` (default five minutes) decides how long they stay loaded.
+- **Streaming:** `/api/chat` answers with one JSON object per line, and the handler yields the
+  `content` of each — the endpoint sends it as a chunk of plain text.
+- **GPU:** `gpu=["L40", "RTXA6000"]` uses the first type with room. Ollama runs on the GPU when
+  its CUDA runtime can use it and falls back to CPU otherwise.
+
+## Next steps
+
+- See the GPU types, prices and cold-start behaviour in [GPUs](/compute/gpus/).
+- Base images, system packages and build caching are in [Images](/compute/images/).
+- Prefer the `transformers` library? See [Chat with an LLM on a GPU](/examples/llm-chat/).

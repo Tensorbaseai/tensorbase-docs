@@ -8,6 +8,8 @@ You pay for what runs, by the second, and for what you store:
 | What | Billed |
 | --- | --- |
 | Containers (functions, endpoints, task queues, schedules) | Per second, by vCPU and memory, while a container runs |
+| GPUs | Per second, by GPU type, while a container that has one runs |
+| Cold GPU containers | Per GB-hour of disk while stopped (`cold_containers`) |
 | Sandboxes and desktops | Per second while running; a paused sandbox or sleeping desktop costs only its storage |
 | Databases | Per second while running, by vCPU and memory; a stopped database costs only its volume |
 | GitHub Actions runners | Per second of VM time, by vCPU and memory, from boot to shutdown |

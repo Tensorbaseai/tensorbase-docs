@@ -34,5 +34,6 @@ See them under **Settings** in the console; contact us to raise them.
 | Database idle timeout | 60 seconds to 7 days (default 300) |
 | Labels / secrets per sandbox | 64 / 64 |
 
-GPUs: one GPU type per container, up to 20 minutes to get one when no machine is running, and a
-GPU sandbox needs an `idle_timeout` or a `ttl`. See [GPUs](/compute/gpus/).
+GPUs: one GPU type per container, up to 20 minutes to get one when none is running, at most 4
+`cold_containers` per deployment, and a GPU sandbox needs an `idle_timeout` or a `ttl`. See
+[GPUs](/compute/gpus/).

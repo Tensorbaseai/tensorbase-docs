@@ -11,6 +11,7 @@ Every deployment scales on its own, between `min_containers` and `max_containers
 | `max_containers` | Most containers at once | `10` |
 | `concurrency` | Calls, requests or tasks one container handles at once | `1` |
 | `keep_warm_seconds` | Idle time before a container stops | `60` |
+| `cold_containers` | GPU only: idle containers kept stopped with their disk, for faster cold starts ([GPUs](/compute/gpus/#cold-containers)) | `0` |
 
 ```python
 @app.endpoint(min_containers=1, max_containers=50, concurrency=16, keep_warm_seconds=300)

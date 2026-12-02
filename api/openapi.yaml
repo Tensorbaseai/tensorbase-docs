@@ -4760,7 +4760,7 @@ components:
           type:
             - string
             - "null"
-          description: "GPU type: RTXA6000, L40, A100 (80 GB, spot: can be interrupted) or H100. Any case; aliases such as A6000 and A100-80 are accepted and stored as these names. Null = CPU"
+          description: 'GPU type: RTXA6000, RTXPRO5000, L40, RTX5090, A100 (80 GB, spot: can be interrupted), RTXPRO6000 (96 GB) or H100. Any case and spacing ("rtx 5090"); aliases such as A6000 and A100-80 are accepted and stored as these names. Null = CPU'
           example: L40
         gpu_count:
           type: integer
@@ -4795,6 +4795,12 @@ components:
           type: integer
           default: 60
           description: Idle time before a container is stopped
+        cold_containers:
+          type: integer
+          default: 0
+          minimum: 0
+          maximum: 4
+          description: "GPU only: how many stopped containers to keep with their disk (image, packages, files they wrote such as model weights), so a cold start resumes one instead of starting fresh. Billed as storage.cold_container per GB-hour of disk while stopped. Available on GPU types with cold_containers in GET /v1/gpus, and not with egress limits, bucket mounts, memory snapshots or a custom command. A stopped container can lose its GPU to another customer while it is stopped: a fresh one then starts instead, and the stopped one is kept (not billed) for up to 15 minutes in case its GPU frees up"
     DeploymentSpec:
       type: object
       required:
@@ -6707,9 +6713,12 @@ components:
           type:
             - integer
             - "null"
-          description: Typical time to a ready node when scaling from zero
+          description: "Typical time to a ready GPU when scaling from zero: the median of recent starts of the fastest source that can scale (an estimate until measured)"
         price_per_second:
           type: number
+        cold_containers:
+          type: boolean
+          description: Deployments of this type may keep stopped containers (autoscaling.cold_containers)
     AuditEntry:
       type: object
       properties:

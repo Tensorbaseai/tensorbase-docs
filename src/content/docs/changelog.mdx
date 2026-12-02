@@ -6,6 +6,13 @@ tableOfContents: false
 
 ## December 2, 2026
 
+**More GPUs.** `RTXPRO5000` (48 GB), `RTX5090` (32 GB) and `RTXPRO6000` (96 GB), and lower GPU
+prices. Cold starts on these types take a few minutes. See [GPUs](/compute/gpus/).
+
+**Cold containers.** `cold_containers=1` keeps an idle GPU container stopped with its disk (image,
+packages, model weights) instead of deleting it, and the next request starts it again. You pay
+for the disk only. See [Cold containers](/compute/gpus/#cold-containers).
+
 **GPUs.** Functions, endpoints, task queues and sandboxes can ask for an NVIDIA GPU with
 `gpu="L40"`, billed per second. `GET /v1/gpus` shows which types you can use now and how soon.
 See [GPUs](/compute/gpus/).

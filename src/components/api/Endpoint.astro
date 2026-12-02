@@ -112,7 +112,7 @@ const playground = {
       <header>
         <span class:list={['tb-method', methodClass]}>{op.method}</span>
         <code>{op.path}</code>
-        <button type="submit" value="close" class="tb-try-x" aria-label="Close">✕</button>
+        <button type="button" class="tb-try-x" aria-label="Close" data-close>✕</button>
       </header>
       <label>API URL <input name="base" value={API_BASE} spellcheck="false" /></label>
       {!op.public && <label>API key <input name="key" type="password" placeholder="tbk_…" autocomplete="off" spellcheck="false" /><small>Kept in this tab only (sessionStorage).</small></label>}
@@ -164,6 +164,10 @@ const playground = {
       if (keyInput) keyInput.value = sessionStorage.getItem('tb-key') ?? '';
     } catch {}
     ep.querySelector('[data-try]')!.addEventListener('click', () => dialog.showModal());
+    form.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
     const status = form.querySelector<HTMLElement>('[data-status]')!;
     const out = form.querySelector<HTMLElement>('[data-out]')!;
     form.querySelector('[data-send]')!.addEventListener('click', async () => {
@@ -422,7 +426,15 @@ const playground = {
     border: 0;
     color: var(--sl-color-gray-3);
     font-size: 1rem;
+    line-height: 1;
+    padding: 0.3rem 0.45rem;
+    border-radius: 0.45rem;
     cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tb-try-x:hover {
+    color: var(--sl-color-white);
+    background: var(--tb-hover);
   }
   .tb-try-form label {
     display: flex;

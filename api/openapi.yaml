@@ -2887,6 +2887,7 @@ paths:
               - containers
               - cpu_millicores
               - memory_mib
+              - gpu_util
               - queue_depth
               - cold_starts
         - name: from
@@ -3061,6 +3062,25 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Price"
+  /v1/gpus:
+    get:
+      tags:
+        - observability
+      operationId: listGpus
+      summary: List GPU types
+      description: GPU types this workspace can request, with live fleet availability (aggregated from pools; no admin detail).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GpuAvailability"
   /v1/workspaces/{workspace}/audit:
     parameters:
       - $ref: "#/components/parameters/workspace"
@@ -4088,6 +4108,8 @@ components:
       properties:
         max_concurrent_containers:
           type: integer
+        max_gpus:
+          type: integer
         max_desktops:
           type: integer
         monthly_spend_cap:
@@ -4734,6 +4756,24 @@ components:
           default: 1024
           maximum: 8192
           description: At most 8192 (8 GiB)
+        gpu:
+          type:
+            - string
+            - "null"
+          description: "GPU type: RTXA6000, L40, A100 (80 GB, spot: can be interrupted) or H100. Any case; aliases such as A6000 and A100-80 are accepted and stored as these names. Null = CPU"
+          example: L40
+        gpu_count:
+          type: integer
+          default: 0
+        gpu_fallbacks:
+          type: array
+          maxItems: 4
+          items:
+            type: string
+          description: GPU types to use, in order, when `gpu` has no capacity (a priority list); needs `gpu`. The container runs on, and is billed as, the type it was placed on
+          example:
+            - A100
+            - L40
         disk_mib:
           type: integer
           default: 10240
@@ -5264,7 +5304,7 @@ components:
           type: string
         image:
           type: string
-          description: OCI image reference, or the img_ id of a ready image the workspace built (e.g. from a private registry with registry_auth). Default tensorbase/sandbox:python3.12, or tensorbase/sandbox:docker with docker
+          description: OCI image reference, or the img_ id of a ready image the workspace built (e.g. from a private registry with registry_auth). Default tensorbase/sandbox:python3.12, tensorbase/sandbox:docker with docker, or python:3.12-slim for a GPU sandbox (it runs in gVisor with the GPU driver mounted at /usr/local/nvidia; nvidia-smi is on PATH)
           default: tensorbase/sandbox:python3.12
         from_snapshot:
           type:
@@ -5285,7 +5325,7 @@ components:
         idle_timeout_seconds:
           type: integer
           default: 300
-          description: Pause after this long idle; 0 = never
+          description: "Pause after this long with no API use; 0 = never. A GPU sandbox cannot pause: it stops instead (the GPU is freed and billing ends), and with 0 it needs ttl_seconds"
         ttl_seconds:
           type:
             - integer
@@ -6617,6 +6657,7 @@ components:
           type: string
           enum:
             - cpu
+            - gpu
             - desktop
             - sandbox
             - database
@@ -6633,6 +6674,41 @@ components:
             - gb_hour
             - gb
         price:
+          type: number
+    GpuAvailability:
+      type: object
+      description: Public. Never names where the capacity comes from (no provider, region or instance type).
+      required:
+        - gpu
+        - status
+      properties:
+        gpu:
+          type: string
+          example: L40
+        label:
+          type: string
+          example: NVIDIA L40 48 GB
+        memory_gib:
+          type: integer
+        status:
+          type: string
+          enum:
+            - warm
+            - scale_from_zero
+            - scaling
+            - limited
+            - unavailable
+          description: warm = a node with room is up; scale_from_zero = no node, one boots on demand
+        warm_nodes:
+          type: integer
+        max_nodes:
+          type: integer
+        typical_ready_seconds:
+          type:
+            - integer
+            - "null"
+          description: Typical time to a ready node when scaling from zero
+        price_per_second:
           type: number
     AuditEntry:
       type: object

@@ -19,7 +19,7 @@ Match on `code`; `message` is for people and can change.
 | --- | --- | --- |
 | 400 | `INVALID_ARGUMENT` | A field is missing or wrong; `message` says which |
 | 400 | `FAILED_PRECONDITION` | The request is valid but not now, for example a name that does not exist |
-| 400 | `GPU_UNAVAILABLE` | GPUs are not available yet |
+| 400 | `GPU_UNAVAILABLE` | GPUs are turned off for this account or region |
 | 401 | `UNAUTHENTICATED` | No token, or an expired or revoked one |
 | 402 | `RESOURCE_EXHAUSTED` | The workspace has no credits left |
 | 403 | `PERMISSION_DENIED` | Your role does not allow this |

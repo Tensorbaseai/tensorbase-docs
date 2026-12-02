@@ -27,7 +27,7 @@ export const tabs = [
       { label: 'Get started', items: ['index', 'start/quickstart', 'start/sandbox-quickstart', 'start/concepts', 'start/authentication'] },
       {
         label: 'Compute',
-        items: ['compute/functions', 'compute/endpoints', 'compute/github-deployments', 'compute/github-actions', 'compute/deployments', 'compute/task-queues', 'compute/schedules', 'compute/realtime', 'compute/schemas', 'compute/queues-and-signals', 'compute/edge-workers', 'compute/images', 'compute/secrets', 'compute/scaling'],
+        items: ['compute/functions', 'compute/endpoints', 'compute/github-deployments', 'compute/github-actions', 'compute/deployments', 'compute/task-queues', 'compute/schedules', 'compute/realtime', 'compute/schemas', 'compute/queues-and-signals', 'compute/edge-workers', 'compute/gpus', 'compute/images', 'compute/secrets', 'compute/scaling'],
       },
       { label: 'Agents', items: ['agents/sandboxes', 'agents/sandbox-commands-files', 'agents/desktops', 'agents/computer-use', 'agents/snapshots'] },
       { label: 'Networking', items: ['networking/egress', 'networking/ports'] },

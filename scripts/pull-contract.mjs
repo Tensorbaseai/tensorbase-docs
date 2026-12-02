@@ -2,7 +2,7 @@
 // from. The source of truth is tensorbase-backend/api/openapi.yaml: a sibling checkout
 // (../tensorbase) or, with FROM_GITHUB=1, the GitHub API (gh must be signed in).
 //
-// The docs are public: administrator operations, GPU operations and every schema only they use
+// The docs are public: administrator operations and every schema only they use
 // are dropped, and the result must not name an infrastructure provider.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ const raw =
 const spec = YAML.parse(raw);
 
 const HIDDEN_TAGS = new Set(['admin']);
-const HIDDEN_OPS = new Set(['listGpus']);
+const HIDDEN_OPS = new Set([]);
 for (const [path, item] of Object.entries(spec.paths)) {
   for (const method of Object.keys(item)) {
     const op = item[method];
@@ -29,17 +29,6 @@ for (const [path, item] of Object.entries(spec.paths)) {
 }
 spec.tags = spec.tags.filter((t) => !HIDDEN_TAGS.has(t.name));
 
-// GPUs are not available yet: drop GPU fields everywhere.
-const stripGpu = (node) => {
-  if (Array.isArray(node)) return node.forEach(stripGpu);
-  if (!node || typeof node !== 'object') return;
-  if (node.properties) for (const k of Object.keys(node.properties)) if (/gpu/i.test(k)) delete node.properties[k];
-  if (Array.isArray(node.required)) node.required = node.required.filter((k) => !k.startsWith('gpu'));
-  if (Array.isArray(node.enum)) node.enum = node.enum.filter((v) => typeof v !== 'string' || !v.startsWith('gpu'));
-  Object.values(node).forEach(stripGpu);
-};
-stripGpu(spec.paths);
-stripGpu(spec.components);
 
 // Keep only schemas reachable from the remaining paths.
 const used = new Set();

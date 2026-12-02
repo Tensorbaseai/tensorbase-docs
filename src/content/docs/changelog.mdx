@@ -4,6 +4,12 @@ description: What changed in Tensorbase, newest first.
 tableOfContents: false
 ---
 
+## December 2, 2026
+
+**GPUs.** Functions, endpoints, task queues and sandboxes can ask for an NVIDIA GPU with
+`gpu="L40"`, billed per second. `GET /v1/gpus` shows which types you can use now and how soon.
+See [GPUs](/compute/gpus/).
+
 ## December 1, 2026
 
 **Docker in sandboxes.** `docker=True` (or `tb sandbox create --docker`) starts Docker in the

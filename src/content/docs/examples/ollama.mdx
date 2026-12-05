@@ -98,7 +98,7 @@ for delta in chat.remote_gen(messages=[{"role": "user", "content": "Hi"}]):
 - **The first request loads the weights** into memory: seconds for this 0.5B model, more for
   larger ones. `OLLAMA_KEEP_ALIVE` (default five minutes) decides how long they stay loaded.
 - **Streaming:** `/api/chat` answers with one JSON object per line, and the handler yields the
-  `content` of each — the endpoint sends it as a chunk of plain text.
+  `content` of each: the endpoint sends it as a chunk of plain text.
 - **GPU:** `gpu=["L40", "RTXA6000"]` uses the first type with room. Ollama runs on the GPU when
   its CUDA runtime can use it and falls back to CPU otherwise.
 

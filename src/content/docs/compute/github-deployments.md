@@ -49,7 +49,11 @@ resulting deployment as described in [Deployment lifecycle](/compute/deployments
 
 The repository is fetched as a GitHub source archive of the commit, limited to 256 MiB and 100,000
 files; non-regular entries such as symlinks are rejected, so a repository containing one fails
-before the build, and Git LFS files arrive as pointer files. If a build fails, inspect its run log
+before the build, and Git LFS files arrive as pointer files. A `.tbignore` at the repository root is
+applied to the fetched bundle: each line is a glob matched against the path from the root
+(`*.log`, `logs/*.log`, `dist/`), `#` starts a comment, and a matching directory excludes everything
+under it. `*` does not cross `/`; `**` and `!` are not supported. The ignore file cannot rescue a
+repository over the fetch limits, which are checked first. If a build fails, inspect its run log
 and check that the working directory contains the required files. For deployments from your own CI,
 use a workspace API key and `tb deploy`; see [Authentication](/start/authentication/).
 

@@ -80,4 +80,8 @@ tb version
 `TB_API_KEY`, `TB_WORKSPACE` and `TB_API_URL` override what `tb login` saved in
 `~/.config/tensorbase/config.json`.
 
+A `.tbignore` in the project root keeps files out of an upload from `tb deploy` and the Python SDK:
+one glob per line matched against the path relative to the root (`*.log`, `logs/*.log`, `dist/`),
+with `#` comments. GitHub deployments apply the repository's root `.tbignore` the same way.
+
 See [GitHub deployments](/compute/github-deployments/) for repository deployments and previews.
